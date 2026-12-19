@@ -740,6 +740,7 @@ NriBits(TextureUsageBits, uint16_t,                 // Min compatible access:   
     VIDEO_DECODE                        = NriBit(7),    // VIDEO_DECODE                             Video decode output / DPB picture
     VIDEO_ENCODE                        = NriBit(8),    // VIDEO_ENCODE                             Video encode input / DPB picture
     VIDEO_REFERENCE_ONLY                = NriBit(9),    // VIDEO_*                                  Video DPB/reference-only allocation
+    TYPED_FORMAT                        = NriBit(15),   // (the remake's patch) D3D12: the resource made with its typed format (an input NGX views by its resource's format)
     VIDEO_OUTPUT_ONLY                   = NriBit(10)    // VIDEO_*                                  Video decode output / encode input never used as a DPB picture (required if "decodeDpbAndOutputCoincide" is false; encode: pair with "VIDEO_REFERENCE_ONLY" DPB textures, VK may not support the combined usage)
 );
 
