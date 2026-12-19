@@ -513,7 +513,9 @@ static inline void NgxSetEvalParams(NVSDK_NGX_Parameter* params, const DispatchU
     NVSDK_NGX_Parameter_SetF(params, NVSDK_NGX_Parameter_DLSS_Exposure_Scale, 1.0f);
 }
 
-static void NVSDK_CONV NgxLogCallback(const char*, NVSDK_NGX_Logging_Level, NVSDK_NGX_Feature) {
+extern "C" { void (*nri_ngx_log_hook)(const char*) = nullptr; } // (the remake's patch: NGX's log)
+static void NVSDK_CONV NgxLogCallback(const char* message, NVSDK_NGX_Logging_Level, NVSDK_NGX_Feature) {
+    if (nri_ngx_log_hook && message) nri_ngx_log_hook(message);
 }
 
 #    if NRI_ENABLE_VK_SUPPORT
@@ -1332,7 +1334,7 @@ Result UpscalerImpl::Create(const UpscalerDesc& upscalerDesc) {
 
             NVSDK_NGX_FeatureCommonInfo featureCommonInfo = {};
             featureCommonInfo.LoggingInfo.LoggingCallback = NgxLogCallback;
-            featureCommonInfo.LoggingInfo.MinimumLoggingLevel = NVSDK_NGX_LOGGING_LEVEL_OFF; // TODO: NGX spams to "stdout" if not OFF
+            featureCommonInfo.LoggingInfo.MinimumLoggingLevel = nri_ngx_log_hook ? NVSDK_NGX_LOGGING_LEVEL_ON : NVSDK_NGX_LOGGING_LEVEL_OFF; // (the remake's patch) // TODO: NGX spams to "stdout" if not OFF
             featureCommonInfo.LoggingInfo.DisableOtherLoggingSinks = true;
 
 #    if NRI_ENABLE_D3D11_SUPPORT
