@@ -2,6 +2,12 @@
 
 #include <sys/stat.h>
 #include <unistd.h>
+#include <dirent.h> // (the remake's patch: the cache's temporary files)
+#include <errno.h>
+#include <fcntl.h>
+#include <signal.h>
+#include <stdio.h>
+#include <sys/mman.h>
 
 // "newArchiveWithURL" can crash on malformed data, thus data without a valid header is rejected as "OUT_OF_DATE".
 // Layout: header, archives ("uint64_t" size followed by the archive), converted shaders ("ConvertedShaderEntryMetal" followed by the container)
@@ -20,7 +26,127 @@ struct ConvertedShaderEntryMetal {
 
 constexpr uint32_t PIPELINE_CACHE_MAGIC = 0x4D34524E; // "NR4M"
 constexpr uint32_t PIPELINE_CACHE_VERSION = 3;
-constexpr char TEMP_FILE_NAME[] = "nri-cache-XXXXXX";
+constexpr char TEMP_FILE_NAME[] = "nri-cache-%d-XXXXXX"; // (the remake's patch: a folder per file, the owner's pid in its name)
+
+// (the remake's patch: the cache's temporary files) Removes a temporary folder with the files in it (the archive, and
+// Metal's own temporary file where a serialization stopped half-way); a symbolic link is never followed
+static inline void RemoveTempFolderAt(int at, const char* name) {
+    const int folder = openat(at, name, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
+
+    if (folder == -1)
+        return;
+
+    if (DIR* d = fdopendir(folder)) {
+        while (const dirent* e = readdir(d)) {
+            if (strcmp(e->d_name, ".") && strcmp(e->d_name, ".."))
+                unlinkat(dirfd(d), e->d_name, 0);
+        }
+
+        closedir(d);
+    } else
+        close(folder);
+
+    unlinkat(at, name, AT_REMOVEDIR);
+}
+
+// (the remake's patch: the cache's temporary files) Removes an archive's file with its folder
+static inline void RemoveTempFile(const char* path) {
+    char folder[PATH_MAX];
+    strlcpy(folder, path, sizeof(folder));
+
+    if (char* slash = strrchr(folder, '/'))
+        *slash = 0;
+
+    if (strstr(folder, "/nri-cache-"))
+        RemoveTempFolderAt(AT_FDCWD, folder);
+    else
+        unlink(path);
+}
+
+// (the remake's patch: the cache's temporary files) The pid in a folder's name "nri-cache-<pid>-XXXXXX" (digits only,
+// six letters or digits after it), or 0
+static inline int TempFolderPid(const char* name) {
+    constexpr char PREFIX[] = "nri-cache-";
+
+    if (strncmp(name, PREFIX, sizeof(PREFIX) - 1))
+        return 0;
+
+    const char* c = name + sizeof(PREFIX) - 1;
+    int pid = 0;
+    int digits = 0;
+
+    for (; *c >= '0' && *c <= '9' && digits < 9; c++, digits++)
+        pid = pid * 10 + (*c - '0');
+
+    if (!digits || *c != '-' || name[sizeof(PREFIX) - 1] == '0')
+        return 0;
+
+    c++;
+
+    for (int i = 0; i < 6; i++, c++) {
+        if (!((*c >= '0' && *c <= '9') || (*c >= 'A' && *c <= 'Z') || (*c >= 'a' && *c <= 'z')))
+            return 0;
+    }
+
+    return *c ? 0 : pid;
+}
+
+// (the remake's patch: the cache's temporary files) Maps the archive's file, then removes it: the mapping keeps the
+// bytes (Metal's archive has its own), and nothing is left by a process that ends without the destructor
+static inline bool MapAndRemoveTempFile(ArchiveFileMetal& file) {
+    const int fd = open(file.path, O_RDONLY | O_CLOEXEC);
+    RemoveTempFile(file.path);
+
+    if (fd == -1)
+        return false;
+
+    struct stat st = {};
+
+    if (!fstat(fd, &st) && st.st_size > 0) {
+        void* data = mmap(nullptr, (size_t)st.st_size, PROT_READ, MAP_SHARED, fd, 0);
+
+        if (data != MAP_FAILED) {
+            file.data = data;
+            file.size = (size_t)st.st_size;
+        }
+    }
+
+    close(fd);
+
+    return file.data != nullptr;
+}
+
+// (the remake's patch: the cache's temporary files) A folder lives from its file's creation until the file is mapped
+// (a save: as long as Metal's serializer takes), and a process that ends in between leaves it, with the file or Metal's
+// own one inside. Once per process, the folders whose process is gone are removed with what they hold (a pid in use
+// again keeps its folders until a later sweep)
+static inline void SweepStaleTempFiles() {
+    static const bool swept = [] {
+        char dir[PATH_MAX];
+        const size_t length = confstr(_CS_DARWIN_USER_TEMP_DIR, dir, sizeof(dir));
+        DIR* d = (length && length <= sizeof(dir)) ? opendir(dir) : nullptr;
+
+        if (!d)
+            return false;
+
+        const int self = (int)getpid();
+
+        while (const dirent* e = readdir(d)) {
+            const int pid = TempFolderPid(e->d_name);
+
+            if (!pid || pid == self || kill(pid, 0) == 0 || errno != ESRCH)
+                continue;
+
+            RemoveTempFolderAt(dirfd(d), e->d_name);
+        }
+
+        closedir(d);
+
+        return true;
+    }();
+
+    (void)swept;
+}
 
 // Reserves a unique file in the user's temporary directory
 static inline bool CreateTempFile(char (&path)[PATH_MAX], const void* data, size_t size) {
@@ -32,10 +158,22 @@ static inline bool CreateTempFile(char (&path)[PATH_MAX], const void* data, size
         return false;
     }
 
-    strcat(path, TEMP_FILE_NAME);
-    const int fd = mkstemp(path);
+    const size_t end = strlen(path); // (the remake's patch: "nri-cache-<pid>-XXXXXX/archive")
+    if (snprintf(path + end, sizeof(path) - end, TEMP_FILE_NAME, (int)getpid()) >= (int)(sizeof(path) - end) || !mkdtemp(path)) {
+        path[0] = 0;
+        return false;
+    }
+    const size_t folderEnd = strlen(path);
+    if (strlcat(path, "/archive", sizeof(path)) >= sizeof(path)) {
+        path[folderEnd] = 0;
+        rmdir(path);
+        path[0] = 0;
+        return false;
+    }
+    const int fd = open(path, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC, 0600); // (the remake's patch: in its own folder)
 
     if (fd == -1) {
+        RemoveTempFile(path); // (the remake's patch: its folder)
         path[0] = 0;
 
         return false;
@@ -128,10 +266,12 @@ PipelineCacheMetal::~PipelineCacheMetal() {
         m_Serializer->release();
 
     for (const ArchiveFileMetal& file : m_ArchiveFiles)
-        unlink(file.path);
+        munmap(file.data, file.size); // (the remake's patch: removed when it was mapped)
 }
 
 Result PipelineCacheMetal::Create(const PipelineCacheDesc& desc) {
+    SweepStaleTempFiles(); // (the remake's patch: the cache's temporary files)
+
     AutoreleasePoolMetal autoreleasePool; // "NS::Error" is autoreleased
 
     MTL4::PipelineDataSetSerializerDescriptor* serializerDesc = MTL4::PipelineDataSetSerializerDescriptor::alloc()->init();
@@ -217,7 +357,7 @@ Result PipelineCacheMetal::Create(const PipelineCacheDesc& desc) {
 
         if (!CreateTempFile(file.path, archiveData, archiveSize)) {
             if (file.path[0])
-                unlink(file.path);
+                RemoveTempFile(file.path); // (the remake's patch: with its folder)
 
             return Result::FAILURE;
         }
@@ -227,9 +367,15 @@ Result PipelineCacheMetal::Create(const PipelineCacheDesc& desc) {
 
         if (!archive) {
             NRI_REPORT_WARNING(&m_Device, "Pipeline cache archive is out of date: %s", error ? error->localizedDescription()->utf8String() : "unknown error");
-            unlink(file.path);
+            RemoveTempFile(file.path); // (the remake's patch: with its folder)
 
             continue;
+        }
+
+        if (!MapAndRemoveTempFile(file)) { // (the remake's patch: the cache's temporary files)
+            archive->release();
+
+            return Result::FAILURE;
         }
 
         m_Archives.push_back(archive);
@@ -356,9 +502,17 @@ NRI_INLINE Result PipelineCacheMetal::GetData(void* dst, uint64_t& size) const {
 
             if (!CreateTempFile(file.path, nullptr, 0) || !m_Serializer->serializeAsArchiveAndFlushToURL(GetFileUrl(file.path), &error)) {
                 if (file.path[0])
-                    unlink(file.path);
+                    RemoveTempFile(file.path); // (the remake's patch: with its folder)
 
                 NRI_REPORT_ERROR(&m_Device, "Pipeline cache serialization failed: %s", error ? error->localizedDescription()->utf8String() : "unknown error");
+
+                return Result::FAILURE;
+            }
+
+            m_IsCaptured = false; // (the remake's patch: flushed, also when the file is not read back)
+
+            if (!MapAndRemoveTempFile(file)) { // (the remake's patch: the serializer put a new file in the path's place)
+                NRI_REPORT_WARNING(&m_Device, "Pipeline cache serialization failed: the archive could not be read back"); // (a warning: an error aborts; the flushed pipelines are not in this cache, a later run compiles them again)
 
                 return Result::FAILURE;
             }
@@ -371,12 +525,12 @@ NRI_INLINE Result PipelineCacheMetal::GetData(void* dst, uint64_t& size) const {
     uint64_t archiveSize = 0;
 
     for (const ArchiveFileMetal& file : m_ArchiveFiles) {
-        struct stat fileStat = {};
+        // (the remake's patch: the archive's size from its mapping, its file is gone)
 
-        if (stat(file.path, &fileStat))
+        if (!file.data)
             return Result::FAILURE;
 
-        archiveSize += sizeof(uint64_t) + (uint64_t)fileStat.st_size;
+        archiveSize += sizeof(uint64_t) + (uint64_t)file.size;
     }
 
     // Converted shaders follow the archives
@@ -406,17 +560,17 @@ NRI_INLINE Result PipelineCacheMetal::GetData(void* dst, uint64_t& size) const {
     size_t offset = 0;
 
     for (size_t i = 0; archives && dataSize && size >= dataSize && i < m_ArchiveFiles.size(); i++) {
-        FILE* file = fopen(m_ArchiveFiles[i].path, "rb");
+        const ArchiveFileMetal* file = m_ArchiveFiles[i].data ? &m_ArchiveFiles[i] : nullptr; // (the remake's patch: copied from its mapping)
 
         if (!file)
             return Result::FAILURE;
 
-        const bool isRead = !fseek(file, 0, SEEK_END) && ftell(file) >= 0;
-        const uint64_t fileSize = isRead ? (uint64_t)ftell(file) : 0;
-        rewind(file);
+        const bool isRead = true;
+        const uint64_t fileSize = file->size;
 
-        const bool isCopied = isRead && (offset + sizeof(fileSize) + fileSize) <= archiveSize && fread(archives + offset + sizeof(fileSize), 1, fileSize, file) == fileSize;
-        fclose(file);
+
+        const bool isCopied = isRead && (offset + sizeof(fileSize) + fileSize) <= archiveSize && (memcpy(archives + offset + sizeof(fileSize), file->data, fileSize), true);
+
 
         if (!isCopied)
             return Result::FAILURE;

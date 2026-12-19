@@ -8,7 +8,9 @@ namespace nri {
 
 // A temporary file (the archive API requires a file URL)
 struct ArchiveFileMetal {
-    char path[PATH_MAX];
+    char path[PATH_MAX]; // (the remake's patch: named only until it is mapped, then removed with its folder)
+    void* data = nullptr; // (the remake's patch: the archive's bytes, mapped)
+    size_t size = 0;
 };
 
 // A pipeline compiled on a miss, captured in "GetData"
