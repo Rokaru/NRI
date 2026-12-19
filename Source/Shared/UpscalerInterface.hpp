@@ -1410,22 +1410,32 @@ Result UpscalerImpl::Create(const UpscalerDesc& upscalerDesc) {
 
             void* commandBufferNative = m_iCore.GetCommandBufferNativeObject(commandBuffer);
 
+            const uint32_t dlsrPreset = upscalerDesc.type == UpscalerType::DLRR ? 0u : upscalerDesc.preset; // (the remake's patch: DLRR's preset is RR's)
             NVSDK_NGX_PerfQuality_Value qualityValue = NVSDK_NGX_PerfQuality_Value_UltraPerformance;
             if (upscalerDesc.mode == UpscalerMode::NATIVE) {
                 qualityValue = NVSDK_NGX_PerfQuality_Value_DLAA;
-                NVSDK_NGX_Parameter_SetUI(m.ngx->params, NVSDK_NGX_Parameter_DLSS_Hint_Render_Preset_DLAA, upscalerDesc.preset);
+                NVSDK_NGX_Parameter_SetUI(m.ngx->params, NVSDK_NGX_Parameter_DLSS_Hint_Render_Preset_DLAA, dlsrPreset);
             } else if (upscalerDesc.mode == UpscalerMode::QUALITY || upscalerDesc.mode == UpscalerMode::ULTRA_QUALITY) {
                 qualityValue = NVSDK_NGX_PerfQuality_Value_MaxQuality;
-                NVSDK_NGX_Parameter_SetUI(m.ngx->params, NVSDK_NGX_Parameter_DLSS_Hint_Render_Preset_Quality, upscalerDesc.preset);
+                NVSDK_NGX_Parameter_SetUI(m.ngx->params, NVSDK_NGX_Parameter_DLSS_Hint_Render_Preset_Quality, dlsrPreset);
             } else if (upscalerDesc.mode == UpscalerMode::BALANCED) {
                 qualityValue = NVSDK_NGX_PerfQuality_Value_Balanced;
-                NVSDK_NGX_Parameter_SetUI(m.ngx->params, NVSDK_NGX_Parameter_DLSS_Hint_Render_Preset_Balanced, upscalerDesc.preset);
+                NVSDK_NGX_Parameter_SetUI(m.ngx->params, NVSDK_NGX_Parameter_DLSS_Hint_Render_Preset_Balanced, dlsrPreset);
             } else if (upscalerDesc.mode == UpscalerMode::PERFORMANCE) {
                 qualityValue = NVSDK_NGX_PerfQuality_Value_MaxPerf;
-                NVSDK_NGX_Parameter_SetUI(m.ngx->params, NVSDK_NGX_Parameter_DLSS_Hint_Render_Preset_Performance, upscalerDesc.preset);
+                NVSDK_NGX_Parameter_SetUI(m.ngx->params, NVSDK_NGX_Parameter_DLSS_Hint_Render_Preset_Performance, dlsrPreset);
             } else if (upscalerDesc.mode == UpscalerMode::ULTRA_PERFORMANCE) {
                 qualityValue = NVSDK_NGX_PerfQuality_Value_UltraPerformance;
-                NVSDK_NGX_Parameter_SetUI(m.ngx->params, NVSDK_NGX_Parameter_DLSS_Hint_Render_Preset_UltraPerformance, upscalerDesc.preset);
+                NVSDK_NGX_Parameter_SetUI(m.ngx->params, NVSDK_NGX_Parameter_DLSS_Hint_Render_Preset_UltraPerformance, dlsrPreset);
+            }
+
+            if (upscalerDesc.type == UpscalerType::DLRR) { // (the remake's patch: Ray Reconstruction's preset, its hint for the mode, as the DLSR hint above)
+                const char* rrHint = upscalerDesc.mode == UpscalerMode::NATIVE ? NVSDK_NGX_Parameter_RayReconstruction_Hint_Render_Preset_DLAA
+                    : upscalerDesc.mode == UpscalerMode::QUALITY || upscalerDesc.mode == UpscalerMode::ULTRA_QUALITY ? NVSDK_NGX_Parameter_RayReconstruction_Hint_Render_Preset_Quality
+                    : upscalerDesc.mode == UpscalerMode::BALANCED ? NVSDK_NGX_Parameter_RayReconstruction_Hint_Render_Preset_Balanced
+                    : upscalerDesc.mode == UpscalerMode::PERFORMANCE ? NVSDK_NGX_Parameter_RayReconstruction_Hint_Render_Preset_Performance
+                    : NVSDK_NGX_Parameter_RayReconstruction_Hint_Render_Preset_UltraPerformance;
+                NVSDK_NGX_Parameter_SetUI(m.ngx->params, rrHint, upscalerDesc.preset);
             }
 
             int32_t featureCreateFlags = 0;
