@@ -1701,7 +1701,7 @@ NRI_INLINE void CommandBufferMetal::CmdEndQuery(QueryPool& p, uint32_t o) {
         if (m_RenderPass)
             GetRenderEncoder()->writeTimestamp(MTL4::TimestampGranularityPrecise, MTL::RenderStageFragment, q.GetCounterHeap(), o);
         else
-            BeginCompute()->writeTimestamp(MTL4::TimestampGranularityPrecise, q.GetCounterHeap(), o);
+            EndCompute(), m_CommandBuffer->writeTimestampIntoHeap(q.GetCounterHeap(), o); // (the remake's patch: the command buffer's timestamp)
     } else {
         m_VisibilityMode = MTL::VisibilityResultModeDisabled;
         m_VisibilityOffset = 0;
