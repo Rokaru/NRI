@@ -33,6 +33,10 @@
 #include "UpscalerInterface.h"
 
 using namespace nri;
+extern "C" { uint8_t nri_d3d12_device_version_max = 255; uint8_t nri_d3d12_command_list_version_max = 255; } // (the remake's patch: the newest interface versions asked for)
+static inline uint8_t nri_d3d12_version_max(const ComPtr<ID3D12Device>&) { return nri_d3d12_device_version_max; }
+static inline uint8_t nri_d3d12_version_max(const ComPtr<ID3D12GraphicsCommandList>&) { return nri_d3d12_command_list_version_max; }
+template <typename T> static inline uint8_t nri_d3d12_version_max(const T&) { return 255; }
 extern "C" { HRESULT (*nri_d3d12_create_queue_hook)(ID3D12Device*, const D3D12_COMMAND_QUEUE_DESC*, ID3D12CommandQueue**) = nullptr; void (*nri_d3d12_swap_chain_hook)(IDXGIFactory2**, IUnknown**) = nullptr; } // (the remake's patch)
 
 #include "AccelerationStructureD3D12.hpp"

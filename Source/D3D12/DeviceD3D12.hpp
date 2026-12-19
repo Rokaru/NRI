@@ -27,7 +27,7 @@ static uint8_t QueryLatestInterface(ComPtr<ID3D12Device>& in, ComPtr<ID3D12Devic
 
     uint8_t i = 0;
     for (; i < n; i++) {
-        HRESULT hr = in->QueryInterface(versions[i], (void**)&out);
+        HRESULT hr = n - i - 1 > nri_d3d12_version_max(in) ? E_NOINTERFACE : in->QueryInterface(versions[i], (void**)&out); // (the remake's patch)
         if (SUCCEEDED(hr))
             break;
     }
