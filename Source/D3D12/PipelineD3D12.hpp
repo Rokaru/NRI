@@ -468,7 +468,7 @@ Result PipelineD3D12::CreateFromStream(const GraphicsPipelineDesc& graphicsPipel
 }
 
 Result PipelineD3D12::Create(const GraphicsPipelineDesc& graphicsPipelineDesc) {
-    m_PipelineLayout = (PipelineLayoutD3D12*)graphicsPipelineDesc.pipelineLayout;
+    m_PipelineLayout = (PipelineLayoutD3D12*)graphicsPipelineDesc.pipelineLayout; m_DepthBias = graphicsPipelineDesc.rasterization.depthBias;
 
     return CreateFromStream(graphicsPipelineDesc);
 }

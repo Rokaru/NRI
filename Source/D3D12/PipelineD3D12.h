@@ -31,7 +31,7 @@ struct PipelineD3D12 final : public DebugNameBase {
     Result Create(const ComputePipelineDesc& computePipelineDesc);
     Result Create(const RayTracingPipelineDesc& rayTracingPipelineDesc);
 
-    void Bind(ID3D12GraphicsCommandList* graphicsCommandList) const;
+    void Bind(ID3D12GraphicsCommandList* graphicsCommandList) const; inline const DepthBiasDesc& GetDepthBias() const { return m_DepthBias; }
 
     //================================================================================================================
     // DebugNameBase
@@ -57,7 +57,7 @@ private:
     ComPtr<ID3D12StateObjectProperties> m_StateObjectProperties;
     Vector<std::wstring> m_ShaderGroupNames;
     const PipelineLayoutD3D12* m_PipelineLayout = nullptr;
-    D3D_PRIMITIVE_TOPOLOGY m_PrimitiveTopology = D3D_PRIMITIVE_TOPOLOGY_UNDEFINED;
+    D3D_PRIMITIVE_TOPOLOGY m_PrimitiveTopology = D3D_PRIMITIVE_TOPOLOGY_UNDEFINED; DepthBiasDesc m_DepthBias = {}; // (the remake's patch: the bias set at binding)
 };
 
 } // namespace nri

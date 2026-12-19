@@ -2393,7 +2393,7 @@ NRI_INLINE void CommandBufferD3D12::SetPipelineLayout(BindPoint bindPoint, const
 
 NRI_INLINE void CommandBufferD3D12::SetPipeline(const Pipeline& pipeline) {
     PipelineD3D12* pipelineD3D12 = (PipelineD3D12*)&pipeline;
-    pipelineD3D12->Bind(GetGraphicsCommandList());
+    pipelineD3D12->Bind(GetGraphicsCommandList()); if (IsDepthBiasEnabled(pipelineD3D12->GetDepthBias())) SetDepthBias(pipelineD3D12->GetDepthBias()); // (the remake's patch)
 }
 
 NRI_INLINE void CommandBufferD3D12::SetDescriptorPool(const DescriptorPool& descriptorPool) {
