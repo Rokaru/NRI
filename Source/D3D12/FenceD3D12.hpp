@@ -66,8 +66,9 @@ NRI_INLINE Result FenceD3D12::Wait(uint64_t value) {
         HRESULT hr = m_Fence->SetEventOnCompletion(value, m_Event);
         NRI_RETURN_ON_BAD_HRESULT(&m_Device, hr, "ID3D12Fence::SetEventOnCompletion");
 
+        const ULONGLONG fxWaitFrom = GetTickCount64(); // (the remake's patch: the wait's length and the fence's values)
         uint32_t result = WaitForSingleObjectEx(m_Event, NRI_TIMEOUT_FENCE, FALSE);
-        NRI_RETURN_ON_FAILURE(&m_Device, result == WAIT_OBJECT_0, Result::FAILURE, "WaitForSingleObjectEx() failed, result = 0x%08X!", result);
+        NRI_RETURN_ON_FAILURE(&m_Device, result == WAIT_OBJECT_0, Result::FAILURE, "WaitForSingleObjectEx() failed, result = 0x%08X (0x102: its time ran out), after %llu ms; the fence at %llu, waited for %llu!", result, (unsigned long long)(GetTickCount64() - fxWaitFrom), (unsigned long long)m_Fence->GetCompletedValue(), (unsigned long long)value);
     }
 
     return Result::SUCCESS;
