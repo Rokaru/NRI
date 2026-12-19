@@ -2699,7 +2699,7 @@ NRI_INLINE void CommandBufferVK::Barrier(const BarrierDesc& barrierDesc) {
             in.mipOffset,
             (in.mipNum == REMAINING) ? VK_REMAINING_MIP_LEVELS : in.mipNum,
             in.layerOffset,
-            (in.layerNum == REMAINING) ? VK_REMAINING_ARRAY_LAYERS : in.layerNum,
+            (in.layerNum == REMAINING || textureVK.GetDesc().type == TextureType::TEXTURE_3D) ? VK_REMAINING_ARRAY_LAYERS : in.layerNum,
         };
 
         // Legacy render passes need input attachment references before vkCmdBeginRenderPass.
