@@ -1073,6 +1073,7 @@ Result DeviceVK::Create(const DeviceCreationDesc& desc, const DeviceCreationVKDe
 #endif
 
     m_IsMemoryZeroInitializationEnabled = desc.enableMemoryZeroInitialization && ZeroInitializeDeviceMemoryFeatures.zeroInitializeDeviceMemory;
+    m_UpdateUnusedWhilePending = !isWrapper && features12.descriptorBindingUpdateUnusedWhilePending; // (the remake's patch)
 
     // Check hard requirements
     NRI_RETURN_ON_FAILURE(this, features13.synchronization2, Result::UNSUPPORTED, "'synchronization2' is not supported");

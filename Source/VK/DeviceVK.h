@@ -308,6 +308,9 @@ private:
     Result ResolvePreInstanceDispatchTable();
     Result ResolveInstanceDispatchTable(const Vector<const char*>& desiredInstanceExts);
     Result ResolveDispatchTable(const Vector<const char*>& desiredDeviceExts);
+public:
+    bool m_UpdateUnusedWhilePending = false; // (the remake's patch: VK_DESCRIPTOR_BINDING_UPDATE_UNUSED_WHILE_PENDING_BIT allowed)
+private:
 
 public:
     union {

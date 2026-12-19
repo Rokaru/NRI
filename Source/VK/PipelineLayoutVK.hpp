@@ -360,7 +360,7 @@ void PipelineLayoutVK::CreateSetLayout(VkDescriptorSetLayout* setLayout, const D
         if (range.flags & DescriptorRangeBits::PARTIALLY_BOUND)
             flags |= VK_DESCRIPTOR_BINDING_PARTIALLY_BOUND_BIT;
         if (range.flags & DescriptorRangeBits::ALLOW_UPDATE_AFTER_SET)
-            flags |= VK_DESCRIPTOR_BINDING_UPDATE_AFTER_BIND_BIT;
+            flags |= VK_DESCRIPTOR_BINDING_UPDATE_AFTER_BIND_BIT | (m_Device.m_UpdateUnusedWhilePending ? VK_DESCRIPTOR_BINDING_UPDATE_UNUSED_WHILE_PENDING_BIT : 0); // (the remake's patch)
 
         uint32_t descriptorNum = 1;
         bool isArray = range.flags & (DescriptorRangeBits::ARRAY | DescriptorRangeBits::VARIABLE_SIZED_ARRAY);
