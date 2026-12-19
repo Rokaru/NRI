@@ -1792,6 +1792,11 @@ Result PipelineMetal::Create(const GraphicsPipelineDesc& desc) {
             for (uint32_t i = 0; i < desc.vertexInput->streamNum; i++) {
                 const VertexStreamDesc& source = desc.vertexInput->streams[i];
 
+                bool streamRead = false; // (the remake's patch: no layout for a stream no kept attribute reads)
+                for (uint32_t a = 0; a < attributeNum; a++)
+                    streamRead |= attributeSlots[a] != VERTEX_ATTRIBUTE_UNUSED && desc.vertexInput->attributes[a].streamIndex == i;
+                if (!streamRead)
+                    continue;
                 MTL::VertexBufferLayoutDescriptor* layout = vertex->layouts()->object(ARGUMENT_SLOT_VERTEX_BUFFER_BASE + source.bindingSlot);
                 layout->setStride(MTL::BufferLayoutStrideDynamic);
                 layout->setStepFunction(source.stepRate == VertexStreamStepRate::PER_INSTANCE ? MTL::VertexStepFunctionPerInstance : MTL::VertexStepFunctionPerVertex);
