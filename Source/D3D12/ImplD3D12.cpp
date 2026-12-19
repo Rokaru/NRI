@@ -33,6 +33,7 @@
 #include "UpscalerInterface.h"
 
 using namespace nri;
+extern "C" { HRESULT (*nri_d3d12_create_queue_hook)(ID3D12Device*, const D3D12_COMMAND_QUEUE_DESC*, ID3D12CommandQueue**) = nullptr; void (*nri_d3d12_swap_chain_hook)(IDXGIFactory2**, IUnknown**) = nullptr; } // (the remake's patch)
 
 #include "AccelerationStructureD3D12.hpp"
 #include "BufferD3D12.hpp"

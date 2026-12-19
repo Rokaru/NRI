@@ -56,6 +56,8 @@ Result SwapChainD3D12::Create(const SwapChainDesc& swapChainDesc) {
     // Query DXGIFactory2
     HRESULT hr = m_Device.GetAdapter()->GetParent(IID_PPV_ARGS(&m_DxgiFactory2));
     NRI_RETURN_ON_BAD_HRESULT(&m_Device, hr, "IDXGIAdapter::GetParent");
+    IUnknown* swapChainQueue = (ID3D12CommandQueue*)queue; // (the remake's patch: Streamline's proxies of the factory and the queue)
+    if (nri_d3d12_swap_chain_hook) { IDXGIFactory2* f = m_DxgiFactory2.GetInterface(); nri_d3d12_swap_chain_hook(&f, &swapChainQueue); if (f != m_DxgiFactory2.GetInterface()) { m_DxgiFactory2 = f; f->Release(); } }
 
     // Allow tearing?
     bool allowTearing = false;
@@ -90,7 +92,7 @@ Result SwapChainD3D12::Create(const SwapChainDesc& swapChainDesc) {
         desc.Flags |= DXGI_SWAP_CHAIN_FLAG_ALLOW_TEARING;
 
     ComPtr<IDXGISwapChainBest> swapChain;
-    hr = m_DxgiFactory2->CreateSwapChainForHwnd((ID3D12CommandQueue*)queue, hwnd, &desc, nullptr, nullptr, (IDXGISwapChain1**)&swapChain);
+    hr = m_DxgiFactory2->CreateSwapChainForHwnd(swapChainQueue, hwnd, &desc, nullptr, nullptr, (IDXGISwapChain1**)&swapChain);
     NRI_RETURN_ON_BAD_HRESULT(&m_Device, hr, "IDXGIFactory2::CreateSwapChainForHwnd");
 
     m_Version = QueryLatestInterface(swapChain, m_SwapChain);

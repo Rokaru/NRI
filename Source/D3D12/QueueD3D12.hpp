@@ -7,7 +7,7 @@ Result QueueD3D12::Create(QueueType queueType, float priority) {
     queueDesc.NodeMask = NODE_MASK;
     queueDesc.Type = GetCommandListType(queueType);
 
-    HRESULT hr = m_Device->CreateCommandQueue(&queueDesc, IID_PPV_ARGS(&m_Queue));
+    HRESULT hr = nri_d3d12_create_queue_hook ? nri_d3d12_create_queue_hook(m_Device.GetNativeObject(), &queueDesc, &m_Queue) : m_Device->CreateCommandQueue(&queueDesc, IID_PPV_ARGS(&m_Queue)); // (the remake's patch)
     NRI_RETURN_ON_BAD_HRESULT(&m_Device, hr, "ID3D12Device::CreateQueue");
 
     m_CommandListType = queueDesc.Type;
