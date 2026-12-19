@@ -152,7 +152,8 @@ static inline IRGPUFamily GetIRGPUFamily(MTL::Device& device) {
 
 // Samplers apply "mipBias" natively only on Apple10+, earlier GPUs take it from descriptor metadata (see "DescriptorMetal")
 static inline IRCompatibilityFlags GetIRCompatibilityFlags(MTL::Device& device) {
-    return device.supportsFamily(MTL::GPUFamilyApple10) ? IRCompatibilityFlagNone : IRCompatibilityFlagSamplerLODBias;
+    static const bool invariant = !(getenv("TOD_METAL_NO_INVARIANCE") && *getenv("TOD_METAL_NO_INVARIANCE") == '1'); // (the remake's patch: positions invariant; TOD_METAL_NO_INVARIANCE=1 measures without)
+    return IRCompatibilityFlags((device.supportsFamily(MTL::GPUFamilyApple10) ? IRCompatibilityFlagNone : IRCompatibilityFlagSamplerLODBias) | (invariant ? IRCompatibilityFlagPositionInvariance : IRCompatibilityFlagNone));
 }
 
 // Bump if NRI conversion settings change (converted shaders are persistent, see "PipelineCacheMetal")
@@ -811,6 +812,8 @@ Result PipelineMetal::ConvertShader(const ShaderDesc& shader, const ShaderLoadDe
         const uint32_t settings[] = {header.version, (uint32_t)header.stage, (uint32_t)header.flags, header.gpuFamily, header.inputTopology, header.sampleMask, FRAMEBUFFER_FETCH_SPACE, (uint32_t)CONVERTER_OPERATING_SYSTEM};
         key = Fnv1a64(GetConverterHash(m_Device), settings, sizeof(settings));
         key = Fnv1a64(key, &header.rootSignatureHash, sizeof(header.rootSignatureHash));
+        const uint32_t irFlags = (uint32_t)GetIRCompatibilityFlags(device); // (the remake's patch: invariance in the key)
+        key = Fnv1a64(key, &irFlags, sizeof(irFlags));
         key = Fnv1a64(key, CONVERTER_DEPLOYMENT_TARGET, strlen(CONVERTER_DEPLOYMENT_TARGET) + 1);
         key = Fnv1a64(key, entryPoint, strlen(entryPoint) + 1);
         key = Fnv1a64(key, shader.bytecode, shader.size);
