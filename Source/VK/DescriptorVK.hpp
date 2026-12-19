@@ -118,13 +118,14 @@ Result DescriptorVK::Create(const TextureViewDesc& textureViewDesc) {
     VkImageViewSlicedCreateInfoEXT slicesInfo = {VK_STRUCTURE_TYPE_IMAGE_VIEW_SLICED_CREATE_INFO_EXT};
     slicesInfo.sliceOffset = textureViewDescFixed.sliceOffset;
     slicesInfo.sliceCount = sliceNum;
+    const bool slicedStorage = textureViewDescFixed.type == TextureView::STORAGE_TEXTURE && mipNum == 1;
 
     VkImageViewUsageCreateInfo usageInfo = {VK_STRUCTURE_TYPE_IMAGE_VIEW_USAGE_CREATE_INFO};
     usageInfo.usage = GetImageViewUsage(textureViewDescFixed.type);
     if (textureViewDescFixed.type == TextureView::COLOR_ATTACHMENT && (textureDesc.usage & TextureUsageBits::INPUT_ATTACHMENT))
         usageInfo.usage |= VK_IMAGE_USAGE_INPUT_ATTACHMENT_BIT;
 
-    if (textureDesc.type == TextureType::TEXTURE_3D && m_Device.m_IsSupported.imageSlicedView)
+    if (slicedStorage && textureDesc.type == TextureType::TEXTURE_3D && m_Device.m_IsSupported.imageSlicedView)
         usageInfo.pNext = &slicesInfo;
 
     // Depth-stencil attachments expose all format aspects; default subpass inputs preserve legacy aspect selection
@@ -263,12 +264,13 @@ void DescriptorVK::FillImageViewCreateInfo(VkImageViewCreateInfo& createInfo, Vk
     slicesInfo = {VK_STRUCTURE_TYPE_IMAGE_VIEW_SLICED_CREATE_INFO_EXT};
     slicesInfo.sliceOffset = m_ViewDesc.texture.layerOrSliceOffset;
     slicesInfo.sliceCount = m_ViewDesc.texture.layerOrSliceNum;
+    const bool slicedStorage = m_TextureView == TextureView::STORAGE_TEXTURE && m_ViewDesc.texture.mipNum == 1;
 
     usageInfo = {VK_STRUCTURE_TYPE_IMAGE_VIEW_USAGE_CREATE_INFO};
     usageInfo.usage = GetImageViewUsage(m_TextureView);
     if (m_TextureView == TextureView::COLOR_ATTACHMENT && (textureDesc.usage & TextureUsageBits::INPUT_ATTACHMENT))
         usageInfo.usage |= VK_IMAGE_USAGE_INPUT_ATTACHMENT_BIT;
-    if (textureDesc.type == TextureType::TEXTURE_3D && m_Device.m_IsSupported.imageSlicedView)
+    if (slicedStorage && textureDesc.type == TextureType::TEXTURE_3D && m_Device.m_IsSupported.imageSlicedView)
         usageInfo.pNext = &slicesInfo;
 
     createInfo = {VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO};
