@@ -257,7 +257,7 @@ MTL4::ComputeCommandEncoder* CommandBufferMetal::BeginCompute() {
         // The encoder is autoreleased and not retained by the command buffer
         AutoreleasePoolMetal autoreleasePool;
         m_ComputeEncoder = m_CommandBuffer->computeCommandEncoder();
-        m_ComputeEncoder->retain();
+        m_ComputeEncoder->retain(); if (m_ComputeEncoder && !m_Annotations.empty()) m_ComputeEncoder->setLabel(m_Annotations.back().name); // (the remake's patch: the encoder's label, v2)
         m_ComputeTable = nullptr;
         m_ComputePipeline = nullptr;
 
@@ -311,7 +311,7 @@ MTL4::RenderCommandEncoder* CommandBufferMetal::GetRenderEncoder() {
 
     NRI_CHECK(m_RenderPass, "Rendering commands must be recorded inside rendering");
 
-    m_RenderEncoder = BeginRenderEncoder(m_RenderPass);
+    m_RenderEncoder = BeginRenderEncoder(m_RenderPass); if (m_RenderEncoder && !m_Annotations.empty()) m_RenderEncoder->setLabel(m_Annotations.back().name); // (the remake's patch: the encoder's label, v2)
 
     for (Annotation& annotation : m_Annotations) {
         if (annotation.location == AnnotationLocation::SUSPENDED) {
