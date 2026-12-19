@@ -1887,6 +1887,8 @@ void UpscalerImpl::CmdDispatchUpscale(CommandBuffer& commandBuffer, const Dispat
             NVSDK_NGX_Parameter_SetD3d11Resource(m.ngx->params, NVSDK_NGX_Parameter_DLSSD_SpecularHitDistance, (ID3D11Resource*)(useSpecularMotion ? 0 : specularMvOrHitTNative));
             NVSDK_NGX_Parameter_SetD3d11Resource(m.ngx->params, NVSDK_NGX_Parameter_DLSSD_ScreenSpaceSubsurfaceScatteringGuide, (ID3D11Resource*)sssNative);
             NVSDK_NGX_Parameter_SetD3d11Resource(m.ngx->params, NVSDK_NGX_Parameter_DLSSD_ColorBeforeTransparency, (ID3D11Resource*)preTransparencyNative);
+            NVSDK_NGX_Parameter_SetD3d11Resource(m.ngx->params, NVSDK_NGX_Parameter_DLSS_TransparencyLayer, (ID3D11Resource*)m_iCore.GetTextureNativeObject(guides.transparencyLayer.texture)); // (the remake's patch: RR's inputs for what is drawn over the scene)
+            NVSDK_NGX_Parameter_SetD3d11Resource(m.ngx->params, NVSDK_NGX_Parameter_DLSS_TransparencyLayerOpacity, (ID3D11Resource*)m_iCore.GetTextureNativeObject(guides.transparencyLayerOpacity.texture));
 
             result = NVSDK_NGX_D3D11_EvaluateFeature_C((ID3D11DeviceContext*)commandBufferNative, m.ngx->handle, m.ngx->params, nullptr);
         }
@@ -1907,6 +1909,8 @@ void UpscalerImpl::CmdDispatchUpscale(CommandBuffer& commandBuffer, const Dispat
             NVSDK_NGX_Parameter_SetD3d12Resource(m.ngx->params, NVSDK_NGX_Parameter_DLSSD_SpecularHitDistance, (ID3D12Resource*)(useSpecularMotion ? 0 : specularMvOrHitTNative));
             NVSDK_NGX_Parameter_SetD3d12Resource(m.ngx->params, NVSDK_NGX_Parameter_DLSSD_ScreenSpaceSubsurfaceScatteringGuide, (ID3D12Resource*)sssNative);
             NVSDK_NGX_Parameter_SetD3d12Resource(m.ngx->params, NVSDK_NGX_Parameter_DLSSD_ColorBeforeTransparency, (ID3D12Resource*)preTransparencyNative);
+            NVSDK_NGX_Parameter_SetD3d12Resource(m.ngx->params, NVSDK_NGX_Parameter_DLSS_TransparencyLayer, (ID3D12Resource*)m_iCore.GetTextureNativeObject(guides.transparencyLayer.texture)); // (the remake's patch: RR's inputs for what is drawn over the scene)
+            NVSDK_NGX_Parameter_SetD3d12Resource(m.ngx->params, NVSDK_NGX_Parameter_DLSS_TransparencyLayerOpacity, (ID3D12Resource*)m_iCore.GetTextureNativeObject(guides.transparencyLayerOpacity.texture));
 
             result = NVSDK_NGX_D3D12_EvaluateFeature_C((ID3D12GraphicsCommandList*)commandBufferNative, m.ngx->handle, m.ngx->params, nullptr);
         }
@@ -1940,6 +1944,10 @@ void UpscalerImpl::CmdDispatchUpscale(CommandBuffer& commandBuffer, const Dispat
             NVSDK_NGX_Parameter_SetVoidPointer(m.ngx->params, NVSDK_NGX_Parameter_DLSSD_SpecularHitDistance, useSpecularMotion ? nullptr : &specularMvOrHitTVk);
             NVSDK_NGX_Parameter_SetVoidPointer(m.ngx->params, NVSDK_NGX_Parameter_DLSSD_ScreenSpaceSubsurfaceScatteringGuide, guides.sss.texture ? &sssVk : nullptr);
             NVSDK_NGX_Parameter_SetVoidPointer(m.ngx->params, NVSDK_NGX_Parameter_DLSSD_ColorBeforeTransparency, guides.preTransparency.texture ? &preTransparencyVk : nullptr);
+            NVSDK_NGX_Resource_VK transparencyLayerVk = NgxGetResource(m_iCore, guides.transparencyLayer, m_iCore.GetTextureNativeObject(guides.transparencyLayer.texture)); // (the remake's patch: RR's inputs for what is drawn over the scene)
+            NVSDK_NGX_Resource_VK transparencyLayerOpacityVk = NgxGetResource(m_iCore, guides.transparencyLayerOpacity, m_iCore.GetTextureNativeObject(guides.transparencyLayerOpacity.texture));
+            NVSDK_NGX_Parameter_SetVoidPointer(m.ngx->params, NVSDK_NGX_Parameter_DLSS_TransparencyLayer, guides.transparencyLayer.texture ? &transparencyLayerVk : nullptr);
+            NVSDK_NGX_Parameter_SetVoidPointer(m.ngx->params, NVSDK_NGX_Parameter_DLSS_TransparencyLayerOpacity, guides.transparencyLayerOpacity.texture ? &transparencyLayerOpacityVk : nullptr);
 
             result = NVSDK_NGX_VULKAN_EvaluateFeature_C((VkCommandBuffer)commandBufferNative, m.ngx->handle, m.ngx->params, nullptr);
         }

@@ -93,6 +93,8 @@ NriStruct(DenoiserGuides) {                             // For DLRR, METALFX_DEN
 
     // DLRR only
     NriOptional Nri(UpscalerResource) preTransparency;  // .xyz - color before transparency (aka transparency guide)
+    NriOptional Nri(UpscalerResource) transparencyLayer;        // (the remake's patch) .xyz - what is drawn over the scene, premultiplied, .w - its opacity (or .xyz of a 6-channel layer); not denoised, upscaled only
+    NriOptional Nri(UpscalerResource) transparencyLayerOpacity; // (the remake's patch) .xyz - the opacity per channel (a 6-channel layer, with transparencyLayer's .xyz)
     NriOptional Nri(UpscalerResource) sss;              // .x - subsurface scattering, computed as "Luminance(colorAfterSSS - colorBeforeSSS)"
 };
 
