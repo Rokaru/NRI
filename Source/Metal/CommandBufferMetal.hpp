@@ -550,6 +550,20 @@ NRI_INLINE void CommandBufferMetal::CmdSetViewports(const Viewport* v, uint32_t 
         m_RenderEncoder->setViewports(m_Viewports, n);
 }
 
+static inline void SetScissorsClamped(MTL4::RenderCommandEncoder* encoder, const MTL::ScissorRect* scissors, uint32_t num, uint32_t w, uint32_t h) { // (the remake's patch: scissors inside the pass)
+    MTL::ScissorRect clamped[16];
+    num = std::min(num, 16u);
+    for (uint32_t i = 0; i < num; i++) {
+        clamped[i] = scissors[i];
+        if (w != UINT32_MAX && h != UINT32_MAX) {
+            const NS::UInteger x = clamped[i].x, y = clamped[i].y; // (one outside: at the last texel, empty, as MoltenVK's clipToRenderArea)
+            clamped[i].x = std::min<NS::UInteger>(x, w ? w - 1 : 0), clamped[i].y = std::min<NS::UInteger>(y, h ? h - 1 : 0);
+            clamped[i].width = x >= w ? 0 : std::min<NS::UInteger>(clamped[i].width, w - x), clamped[i].height = y >= h ? 0 : std::min<NS::UInteger>(clamped[i].height, h - y);
+        }
+    }
+    encoder->setScissorRects(clamped, num);
+}
+
 NRI_INLINE void CommandBufferMetal::CmdSetScissors(const Rect* r, uint32_t n) {
     m_ScissorNum = n;
 
@@ -557,7 +571,7 @@ NRI_INLINE void CommandBufferMetal::CmdSetScissors(const Rect* r, uint32_t n) {
         m_Scissors[i] = GetScissorRect(r[i]);
 
     if (m_RenderEncoder)
-        m_RenderEncoder->setScissorRects(m_Scissors, n);
+        SetScissorsClamped(m_RenderEncoder, m_Scissors, n, m_RenderWidth, m_RenderHeight);
 }
 
 NRI_INLINE void CommandBufferMetal::CmdSetStencilReference(uint8_t f, uint8_t b) {
@@ -778,7 +792,7 @@ void CommandBufferMetal::ApplyRasterState() {
         m_RenderEncoder->setViewport(MTL::Viewport{0.0, 0.0, (double)m_RenderWidth, (double)m_RenderHeight, 0.0, 1.0});
 
     if (m_ScissorNum)
-        m_RenderEncoder->setScissorRects(m_Scissors, m_ScissorNum);
+        SetScissorsClamped(m_RenderEncoder, m_Scissors, m_ScissorNum, m_RenderWidth, m_RenderHeight);
     else if (hasRenderArea)
         m_RenderEncoder->setScissorRect(MTL::ScissorRect{0, 0, m_RenderWidth, m_RenderHeight});
 
