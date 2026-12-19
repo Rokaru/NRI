@@ -289,6 +289,22 @@ static bool IsVideoDecodeCodecSupported(ID3D12VideoDevice* videoDevice, VideoCod
     configuration.InterlaceType = D3D12_VIDEO_FRAME_CODED_INTERLACE_TYPE_NONE;
     if (configuration.DecodeProfile == GUID{})
         return false;
+    { // (only a profile the device lists: the remake's patch)
+        D3D12_FEATURE_DATA_VIDEO_DECODE_PROFILE_COUNT profileCount = {};
+        if (FAILED(videoDevice->CheckFeatureSupport(D3D12_FEATURE_VIDEO_DECODE_PROFILE_COUNT, &profileCount, sizeof(profileCount))) || !profileCount.ProfileCount)
+            return false;
+        GUID profiles[64] = {};
+        if (profileCount.ProfileCount <= 64) {
+            D3D12_FEATURE_DATA_VIDEO_DECODE_PROFILES profileList = {0, profileCount.ProfileCount, profiles};
+            if (FAILED(videoDevice->CheckFeatureSupport(D3D12_FEATURE_VIDEO_DECODE_PROFILES, &profileList, sizeof(profileList))))
+                return false;
+            bool listed = false;
+            for (uint32_t k = 0; k < profileCount.ProfileCount; k++)
+                listed = listed || profiles[k] == configuration.DecodeProfile;
+            if (!listed)
+                return false;
+        }
+    }
 
     D3D12_FEATURE_DATA_VIDEO_DECODE_SUPPORT decodeSupport = {};
     decodeSupport.Configuration = configuration;
