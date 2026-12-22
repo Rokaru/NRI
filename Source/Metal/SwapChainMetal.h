@@ -40,6 +40,7 @@ private:
     uint32_t m_TextureIndex = 0;
     uint32_t m_NextSlot = 0;
     bool m_IsWaitable = false;
+    bool m_IsDrawableSizeExternal = false;
 };
 
 } // namespace nri

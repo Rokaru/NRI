@@ -53,7 +53,12 @@ Result SwapChainMetal::Create(const SwapChainDesc& desc) {
 
     m_Layer->setWantsExtendedDynamicRangeContent(desc.format == SwapChainFormat::BT709_G10_16BIT || desc.format == SwapChainFormat::BT2020_G2084_10BIT);
     m_Layer->setFramebufferOnly(false);
-    m_Layer->setDrawableSize(CGSizeMake(desc.width, desc.height));
+
+    m_IsDrawableSizeExternal = desc.externalDrawableSize;
+
+    if (!m_IsDrawableSizeExternal)
+        m_Layer->setDrawableSize(CGSizeMake(desc.width, desc.height));
+
 #if TARGET_OS_OSX
     // Like VK: no tearing unless "ALLOW_TEARING" is set without "VSYNC". There is no uncapped tearing-free mode (like "MAILBOX"),
     // so it falls back to capped. Without display sync partially rendered frames can be visible
@@ -116,27 +121,43 @@ void SwapChainMetal::ReleaseDrawable() {
 
 NRI_INLINE Result SwapChainMetal::AcquireNextTexture(FenceMetal& fence, uint32_t& textureIndex) {
     // "resizableSwapChain": drawables keep the swap chain size, the content gets scaled to the layer bounds. Restore the size if someone else has changed it
-    const CGSize size = m_Layer->drawableSize();
+    if (!m_IsDrawableSizeExternal) {
+        const CGSize size = m_Layer->drawableSize();
 
-    if ((uint32_t)size.width != m_TextureDesc.width || (uint32_t)size.height != m_TextureDesc.height)
-        m_Layer->setDrawableSize(CGSizeMake(m_TextureDesc.width, m_TextureDesc.height));
+        if ((uint32_t)size.width != m_TextureDesc.width || (uint32_t)size.height != m_TextureDesc.height)
+            m_Layer->setDrawableSize(CGSizeMake(m_TextureDesc.width, m_TextureDesc.height));
+    }
 
     // Only the last acquired texture can be presented
     if (m_Drawable)
         ReleaseDrawable();
 
+    // "externalDrawableSize": the application may already have moved on to a newer size
+    if (m_IsDrawableSizeExternal) {
+        const CGSize size = m_Layer->drawableSize();
+
+        if ((uint32_t)size.width != m_TextureDesc.width || (uint32_t)size.height != m_TextureDesc.height)
+            return Result::NOT_READY;
+    }
+
     AutoreleasePoolMetal autoreleasePool; // "nextDrawable" and drawable synchronization create autoreleased objects
 
-    m_Drawable = m_Layer->nextDrawable();
+    CA::MetalDrawable* drawable = m_Layer->nextDrawable();
 
-    if (!m_Drawable)
-        return Result::FAILURE;
+    if (!drawable)
+        return m_IsDrawableSizeExternal ? Result::NOT_READY : Result::FAILURE;
 
-    m_Drawable->retain();
+    // The size can change during "nextDrawable": reject the drawable before touching a slot or signaling the fence
+    MTL::Texture* drawableTexture = drawable->texture();
+
+    if (m_IsDrawableSizeExternal && (drawableTexture->width() != m_TextureDesc.width || drawableTexture->height() != m_TextureDesc.height))
+        return Result::NOT_READY;
+
+    drawable->retain();
+    m_Drawable = drawable;
 
     // Keep a stable index per drawable texture (like swap chain images in other APIs). The layer can replace its drawables,
     // in this case the least recently assigned slot gets reused
-    MTL::Texture* drawableTexture = m_Drawable->texture();
     const uint32_t slotNum = (uint32_t)m_DrawableTextures.size();
 
     uint32_t slot = 0;

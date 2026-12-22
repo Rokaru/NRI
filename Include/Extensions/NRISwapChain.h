@@ -103,6 +103,10 @@ NriStruct(SwapChainDesc) {
     NriOptional Nri(Scaling) scaling;           // VK: if scaling is not supported, "OUT_OF_DATE" error is triggered on resizing
     NriOptional Nri(Gravity) gravityX;
     NriOptional Nri(Gravity) gravityY;
+
+    // METAL: the application sets "CAMetalLayer::drawableSize" itself (for example on the main thread during a live resize), the swap chain never does.
+    // "AcquireNextTexture" returns "NOT_READY" while the layer's size (in whole pixels) differs from "width" and "height", if there is no drawable or if the drawable's texture has another size
+    NriOptional bool externalDrawableSize;
 };
 
 NriStruct(ChromaticityCoords) {
@@ -140,6 +144,8 @@ NriStruct(SwapChainInterface) {
 
     // "acquireSemaphore" must be created with "SWAPCHAIN_SEMAPHORE" initial value (ignored in D3D and WGPU). VK/WGPU: may return "OUT_OF_DATE"
     // VK/WGPU: "NOT_READY" means no texture was acquired and "acquireSemaphore" will not be signaled; skip the frame, process window events and retry without recreating the swap chain
+    // METAL with "externalDrawableSize": "NOT_READY" means the same, but it stays while the layer has another size than the swap chain: recreate the swap chain with the layer's size.
+    // If the sizes agree, there was no drawable, or one whose texture has another size (the layer was resized meanwhile): retry
     Nri(Result)             (NRI_CALL *AcquireNextTexture)      (NriRef(SwapChain) swapChain, NriRef(Fence) acquireSemaphore, NriOut NonNriRef(uint32_t) textureIndex);
 
     // "presentId" must identify a previously queued presentation. Call once immediately before input sampling
