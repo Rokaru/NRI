@@ -490,6 +490,9 @@ NRI_INLINE Result SwapChainVK::AcquireNextTexture(FenceVK& acquireSemaphore, uin
     if (vkResult == VK_ERROR_OUT_OF_DATE_KHR)
         return Result::OUT_OF_DATE;
 
+    if (vkResult == VK_TIMEOUT || vkResult == VK_NOT_READY) // not errors, but no image is acquired and the semaphore stays unsignaled
+        return Result::NOT_READY;
+
     NRI_RETURN_ON_BAD_VKRESULT(&m_Device, vkResult, "AcquireNextImage2KHR");
 
     textureIndex = m_TextureIndex;
@@ -505,6 +508,9 @@ NRI_INLINE Result SwapChainVK::WaitForPresent(uint64_t presentId) {
     VkResult vkResult = vk.WaitForPresentKHR(m_Device, m_Handle, presentId, MsToUs(NRI_TIMEOUT_PRESENT));
     if (vkResult == VK_ERROR_OUT_OF_DATE_KHR)
         return Result::OUT_OF_DATE;
+
+    if (vkResult == VK_TIMEOUT || vkResult == VK_NOT_READY) // not errors, but the presentation has not completed
+        return Result::NOT_READY;
 
     NRI_RETURN_ON_BAD_VKRESULT(&m_Device, vkResult, "WaitForPresentKHR");
 
