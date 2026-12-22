@@ -144,7 +144,7 @@ The minimum build requirement for the *D3D12* backend is *Windows SDK 10.0.20348
 - modify `NRI_AGILITY_SDK_VERSION_MAJOR` and `NRI_AGILITY_SDK_VERSION_MINOR` to the desired value
 - enable or disable `NRI_ENABLE_AGILITY_SDK_SUPPORT`
 - re-deploy the project
-- (optional) include the auto-generated `NRIAgilitySDK.h` header in the code of your executable using *NRI*
+- (optional) include the auto-generated `NRIAgilitySDK.h` header (written into the build folder, which is in the include path of the `NRI` target) in the code of your executable using *NRI*
 
 It's safe to compile *NRI* using the default *Agility SDK* and export a specific `D3D12SDKVersion` in the executable using *NRI*. In this case, *NRI* queries the latest interfaces available in the loaded `D3D12Core.dll`.
 

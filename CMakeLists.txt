@@ -773,8 +773,8 @@ if(NRI_ENABLE_D3D12_SUPPORT)
     if(NRI_ENABLE_AGILITY_SDK_SUPPORT)
         message("NRI: using AgilitySDK v1.${NRI_AGILITY_SDK_VERSION_MAJOR}.${NRI_AGILITY_SDK_VERSION_MINOR}")
 
-        # Generate "NRIAgilitySDK.h"
-        file(WRITE Include/NRIAgilitySDK.h
+        # Generate "NRIAgilitySDK.h" in the build folder (written only if the content changes)
+        string(CONCAT NRI_AGILITY_SDK_HEADER
             "// This file is auto-generated during project deployment. Do not modify!\n"
             "#ifdef __cplusplus\n"
             "extern \"C\" {\n"
@@ -787,7 +787,17 @@ if(NRI_ENABLE_D3D12_SUPPORT)
             "}\n"
             "#endif\n"
         )
+        file(CONFIGURE
+            OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/Include/NRIAgilitySDK.h"
+            CONTENT "${NRI_AGILITY_SDK_HEADER}"
+            @ONLY
+            NEWLINE_STYLE LF
+        )
     endif()
+endif()
+
+if(NOT NRI_ENABLE_D3D12_SUPPORT OR NOT NRI_ENABLE_AGILITY_SDK_SUPPORT)
+    file(REMOVE "${CMAKE_CURRENT_BINARY_DIR}/Include/NRIAgilitySDK.h") # left by a configuration with AgilitySDK
 endif()
 
 # VK
@@ -1304,6 +1314,9 @@ target_include_directories(NRI
             "${wgpu_native_SOURCE_DIR}/include"
         >
     PUBLIC
+        # Generated "NRIAgilitySDK.h", first: a copy left in "Include" by an earlier version must not win. One quoted item: split into
+        # several, the closing ">" becomes a relative path and adds the source folder to every user's include path
+        "$<$<BOOL:${NRI_ENABLE_AGILITY_SDK_SUPPORT}>:${CMAKE_CURRENT_BINARY_DIR}/Include>"
         "Include"
 )
 target_compile_definitions(NRI

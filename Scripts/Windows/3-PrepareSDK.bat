@@ -14,6 +14,8 @@ mkdir "%SDK%\Lib\Debug"
 mkdir "%SDK%\Lib\Release"
 
 copy "%SELF%\Include\*" "%SDK%\Include"
+if exist "%SDK%\Include\NRIAgilitySDK.h" del "%SDK%\Include\NRIAgilitySDK.h"
+if exist "%ROOT%\_Build\Include\NRIAgilitySDK.h" copy "%ROOT%\_Build\Include\NRIAgilitySDK.h" "%SDK%\Include"
 copy "%SELF%\Include\Extensions\*" "%SDK%\Include\Extensions"
 copy "%SELF%\LICENSE.txt" "%SDK%"
 copy "%SELF%\README.md" "%SDK%"
