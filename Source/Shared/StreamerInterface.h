@@ -74,7 +74,7 @@ struct StreamerImpl final : public DebugNameBase {
     }
 
 private:
-    bool Grow();
+    bool Grow(uint64_t sizePerFrame);
 
 private:
     Device& m_Device;

@@ -22,11 +22,11 @@ StreamerImpl::~StreamerImpl() {
     m_iCore.DestroyBuffer(m_DynamicBuffer);
 }
 
-bool StreamerImpl::Grow() {
-    if (m_DynamicBufferOffset <= m_DynamicBufferSizePerFrame)
+bool StreamerImpl::Grow(uint64_t sizePerFrame) {
+    if (sizePerFrame <= m_DynamicBufferSizePerFrame)
         return true;
 
-    uint64_t newSizePerFrame = Align(m_DynamicBufferOffset, CHUNK_SIZE);
+    uint64_t newSizePerFrame = Align(sizePerFrame, CHUNK_SIZE);
 
     // Create a new dynamic buffer
     BufferDesc bufferDesc = m_Desc.dynamicBufferDesc;
@@ -65,14 +65,8 @@ Result StreamerImpl::Create(const StreamerDesc& desc) {
     m_Desc = desc;
 
     // Pre-allocate the dynamic buffer if an initial per-frame size is requested (otherwise it grows on demand)
-    if (desc.dynamicBufferDesc.size) {
-        m_DynamicBufferOffset = desc.dynamicBufferDesc.size;
-
-        if (!Grow())
-            return Result::FAILURE;
-
-        m_DynamicBufferOffset = 0;
-    }
+    if (desc.dynamicBufferDesc.size && !Grow(desc.dynamicBufferDesc.size))
+        return Result::FAILURE;
 
     return Result::SUCCESS;
 }
@@ -174,18 +168,14 @@ BufferOffset StreamerImpl::StreamBufferData(const StreamBufferDataDesc& streamBu
         dataSize += streamBufferDataDesc.dataChunks[i].size;
 
     uint32_t alignment = std::max(streamBufferDataDesc.placementAlignment, 1u);
-    m_DynamicBufferOffset = Align(m_DynamicBufferOffset, alignment);
+    uint64_t offsetInFrame = Align(m_DynamicBufferOffset, alignment);
 
-    uint64_t offsetInFrame = m_DynamicBufferOffset;
+    // Grow (a failure leaves the head as it was, unaligned)
+    if (!Grow(offsetInFrame + dataSize))
+        return {};
 
     // Increment head
-    m_DynamicBufferOffset += dataSize;
-
-    // Grow
-    if (!Grow()) {
-        m_DynamicBufferOffset = offsetInFrame;
-        return {};
-    }
+    m_DynamicBufferOffset = offsetInFrame + dataSize;
 
     // The frame's part of the buffer starts at a multiple of the size per frame, which "Grow" may have changed
     uint64_t offset = m_FrameIndex * m_DynamicBufferSizePerFrame + offsetInFrame;
@@ -254,18 +244,14 @@ BufferOffset StreamerImpl::StreamTextureData(const StreamTextureDataDesc& stream
     uint32_t alignedSlicePitch = Align(alignedRowPitch * rowNum, deviceDesc.memoryAlignment.uploadBufferTextureSlice);
     uint64_t dataSize = alignedSlicePitch * d;
 
-    m_DynamicBufferOffset = Align(m_DynamicBufferOffset, deviceDesc.memoryAlignment.uploadBufferTextureSlice);
+    uint64_t offsetInFrame = Align(m_DynamicBufferOffset, deviceDesc.memoryAlignment.uploadBufferTextureSlice);
 
-    uint64_t offsetInFrame = m_DynamicBufferOffset;
+    // Grow (a failure leaves the head as it was, unaligned)
+    if (!Grow(offsetInFrame + dataSize))
+        return {};
 
     // Increment head
-    m_DynamicBufferOffset += dataSize;
-
-    // Grow
-    if (!Grow()) {
-        m_DynamicBufferOffset = offsetInFrame;
-        return {};
-    }
+    m_DynamicBufferOffset = offsetInFrame + dataSize;
 
     // The frame's part of the buffer starts at a multiple of the size per frame, which "Grow" may have changed
     uint64_t offset = m_FrameIndex * m_DynamicBufferSizePerFrame + offsetInFrame;
