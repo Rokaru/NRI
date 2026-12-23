@@ -26,20 +26,25 @@ bool StreamerImpl::Grow() {
     if (m_DynamicBufferOffset <= m_DynamicBufferSizePerFrame)
         return true;
 
-    uint64_t newSize = m_DynamicBufferOffset;
-    m_DynamicBufferSizePerFrame = Align(newSize, CHUNK_SIZE);
+    uint64_t newSizePerFrame = Align(m_DynamicBufferOffset, CHUNK_SIZE);
+
+    // Create a new dynamic buffer
+    BufferDesc bufferDesc = m_Desc.dynamicBufferDesc;
+    bufferDesc.size = newSizePerFrame * m_Desc.queuedFrameNum;
+
+    Buffer* newBuffer = nullptr;
+    Result result = m_iCore.CreateCommittedBuffer(m_Device, m_Desc.dynamicBufferMemoryLocation, 0.0f, bufferDesc, newBuffer);
+    if (result != Result::SUCCESS)
+        return false; // the current buffer and its size stay in use
 
     // Add to garbage, keeping it alive for some frames
     if (m_DynamicBuffer)
         m_GarbageInFlight.push_back({m_DynamicBuffer, 0});
 
-    // Create a new dynamic buffer
-    BufferDesc bufferDesc = m_Desc.dynamicBufferDesc;
-    bufferDesc.size = m_DynamicBufferSizePerFrame * m_Desc.queuedFrameNum;
+    m_DynamicBuffer = newBuffer;
+    m_DynamicBufferSizePerFrame = newSizePerFrame;
 
-    Result result = m_iCore.CreateCommittedBuffer(m_Device, m_Desc.dynamicBufferMemoryLocation, 0.0f, bufferDesc, m_DynamicBuffer);
-
-    return result == Result::SUCCESS;
+    return true;
 }
 
 Result StreamerImpl::Create(const StreamerDesc& desc) {
@@ -177,8 +182,10 @@ BufferOffset StreamerImpl::StreamBufferData(const StreamBufferDataDesc& streamBu
     m_DynamicBufferOffset += dataSize;
 
     // Grow
-    if (!Grow())
+    if (!Grow()) {
+        m_DynamicBufferOffset = offsetInFrame;
         return {};
+    }
 
     // The frame's part of the buffer starts at a multiple of the size per frame, which "Grow" may have changed
     uint64_t offset = m_FrameIndex * m_DynamicBufferSizePerFrame + offsetInFrame;
@@ -255,8 +262,10 @@ BufferOffset StreamerImpl::StreamTextureData(const StreamTextureDataDesc& stream
     m_DynamicBufferOffset += dataSize;
 
     // Grow
-    if (!Grow())
+    if (!Grow()) {
+        m_DynamicBufferOffset = offsetInFrame;
         return {};
+    }
 
     // The frame's part of the buffer starts at a multiple of the size per frame, which "Grow" may have changed
     uint64_t offset = m_FrameIndex * m_DynamicBufferSizePerFrame + offsetInFrame;
