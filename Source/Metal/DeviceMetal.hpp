@@ -116,8 +116,7 @@ Result DeviceMetal::Create(const DeviceCreationDesc& desc, const DeviceCreationM
 
     m_Constants = m_Device->newBuffer(64, MTL::ResourceStorageModeShared | MTL::ResourceHazardTrackingModeUntracked);
 
-    if (!m_Constants)
-        return Result::OUT_OF_MEMORY;
+    NRI_RETURN_ON_FAILURE(this, m_Constants, Result::OUT_OF_MEMORY, "newBuffer() failed!");
 
     m_ConstantsAddress = m_Constants->gpuAddress();
 
@@ -232,8 +231,7 @@ MTL::GPUAddress DeviceMetal::GetTessellatorTables() {
     if (!m_TessellatorTables) {
         m_TessellatorTables = m_Device->newBuffer(IRRuntimeTessellatorTablesSize(), MTL::ResourceStorageModeShared);
 
-        if (!m_TessellatorTables)
-            return 0;
+        NRI_RETURN_ON_FAILURE(this, m_TessellatorTables, 0, "newBuffer() of the tessellator tables failed!");
 
         IRRuntimeLoadTessellatorTables(m_TessellatorTables);
         AddResidency(m_TessellatorTables);

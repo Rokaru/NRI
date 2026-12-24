@@ -185,7 +185,10 @@ Result CommandBufferMetal::Create(const CommandAllocator& allocator) {
     m_InternalArguments = m_Device.GetNativeObject()->newArgumentTable(desc, nullptr);
     desc->release();
 
-    return (m_CommandBuffer && m_Arguments && m_InternalArguments) ? Result::SUCCESS : Result::OUT_OF_MEMORY;
+    NRI_RETURN_ON_FAILURE(&m_Device, m_CommandBuffer, Result::OUT_OF_MEMORY, "newCommandBuffer() failed!");
+    NRI_RETURN_ON_FAILURE(&m_Device, m_Arguments && m_InternalArguments, Result::OUT_OF_MEMORY, "newArgumentTable() failed!");
+
+    return Result::SUCCESS;
 }
 
 NRI_INLINE Result CommandBufferMetal::Begin(const DescriptorPool* pool) {
@@ -1742,6 +1745,7 @@ NRI_INLINE void CommandBufferMetal::CmdCopyQueries(const QueryPool& p, uint32_t 
             m_CounterFence = m_Device.GetNativeObject()->newFence();
 
         if (!m_CounterFence) {
+            NRI_REPORT_ERROR(&m_Device, "newFence() failed!");
             RecordFailure(Result::OUT_OF_MEMORY);
 
             return;

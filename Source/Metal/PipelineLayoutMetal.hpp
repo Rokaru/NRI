@@ -269,8 +269,7 @@ Result PipelineLayoutMetal::Create(const PipelineLayoutDesc& pipelineLayoutDesc)
 
         m_RootSamplerBuffer = m_Device.GetNativeObject()->newBuffer(desc.rootSamplerNum * DESCRIPTOR_ENTRY_SIZE, MTL::ResourceStorageModeShared);
 
-        if (!m_RootSamplerBuffer)
-            return Result::OUT_OF_MEMORY;
+        NRI_RETURN_ON_FAILURE(&m_Device, m_RootSamplerBuffer, Result::OUT_OF_MEMORY, "newBuffer() failed, %u root samplers!", desc.rootSamplerNum);
 
         m_Device.AddResidency(m_RootSamplerBuffer);
 

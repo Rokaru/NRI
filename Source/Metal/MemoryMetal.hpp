@@ -20,8 +20,7 @@ Result MemoryMetal::Create(const AllocateMemoryDesc& desc) {
     m_Heap = m_Device.GetNativeObject()->newHeap(heapDesc);
     heapDesc->release();
 
-    if (!m_Heap)
-        return Result::OUT_OF_MEMORY;
+    NRI_RETURN_ON_FAILURE(&m_Device, m_Heap, Result::OUT_OF_MEMORY, "newHeap() failed, size = %" PRIu64 "!", desc.size);
 
     m_Device.AddResidency(m_Heap);
 

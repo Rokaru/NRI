@@ -110,7 +110,9 @@ Result DescriptorMetal::Create(const BufferViewDesc& desc) {
     m_TextureView = buffer->newTexture(textureDesc, alignedOffset, bytesPerRow);
     pool->release();
 
-    return m_TextureView ? Result::SUCCESS : Result::FAILURE;
+    NRI_RETURN_ON_FAILURE(&m_Device, m_TextureView, Result::FAILURE, "newTexture() of a buffer failed, %" PRIu64 " elements, format %s!", elementNum, GetFormatProps(desc.format).name);
+
+    return Result::SUCCESS;
 }
 
 Result DescriptorMetal::Create(const TextureViewDesc& desc) {
@@ -135,7 +137,9 @@ Result DescriptorMetal::Create(const TextureViewDesc& desc) {
 
         m_TextureView = texture->newTextureView(format);
 
-        return m_TextureView ? Result::SUCCESS : Result::FAILURE;
+        NRI_RETURN_ON_FAILURE(&m_Device, m_TextureView, Result::FAILURE, "newTextureView() of an attachment failed, format %s!", GetFormatProps(desc.format).name);
+
+        return Result::SUCCESS;
     }
 
     if (format == MTL::PixelFormatDepth32Float_Stencil8 && desc.planes == PlaneBits::STENCIL)
@@ -160,7 +164,9 @@ Result DescriptorMetal::Create(const TextureViewDesc& desc) {
 
     m_TextureView = texture->newTextureView(format, type, NS::Range(desc.mipOffset, mipNum), layers, swizzle);
 
-    return m_TextureView ? Result::SUCCESS : Result::FAILURE;
+    NRI_RETURN_ON_FAILURE(&m_Device, m_TextureView, Result::FAILURE, "newTextureView() failed, format %s!", GetFormatProps(desc.format).name);
+
+    return Result::SUCCESS;
 }
 
 Result DescriptorMetal::Create(const SamplerDesc& desc) {
@@ -205,7 +211,9 @@ Result DescriptorMetal::Create(const SamplerDesc& desc) {
     m_Sampler = m_Device.GetNativeObject()->newSamplerState(d);
     d->release();
 
-    return m_Sampler ? Result::SUCCESS : Result::FAILURE;
+    NRI_RETURN_ON_FAILURE(&m_Device, m_Sampler, Result::FAILURE, "newSamplerState() failed!");
+
+    return Result::SUCCESS;
 }
 
 Result DescriptorMetal::Create(const AccelerationStructureMetal& accelerationStructure) {

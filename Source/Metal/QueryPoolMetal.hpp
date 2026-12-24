@@ -41,8 +41,7 @@ Result QueryPoolMetal::Create(const QueryPoolDesc& desc) {
 
         m_VisibilityBuffer = m_Device.GetNativeObject()->newBuffer(uint64_t(desc.capacity) * sizeof(uint64_t), storageMode | MTL::ResourceHazardTrackingModeUntracked);
 
-        if (!m_VisibilityBuffer)
-            return Result::OUT_OF_MEMORY;
+        NRI_RETURN_ON_FAILURE(&m_Device, m_VisibilityBuffer, Result::OUT_OF_MEMORY, "newBuffer() failed, %u queries!", desc.capacity);
 
         m_Device.AddResidency(m_VisibilityBuffer);
 

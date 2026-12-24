@@ -25,7 +25,9 @@ void CommandAllocatorMetal::Release(MTL::Resource* resource) {
 Result CommandAllocatorMetal::Create() {
     m_Allocator = m_Device.GetNativeObject()->newCommandAllocator();
 
-    return m_Allocator ? Result::SUCCESS : Result::FAILURE;
+    NRI_RETURN_ON_FAILURE(&m_Device, m_Allocator, Result::FAILURE, "newCommandAllocator() failed!");
+
+    return Result::SUCCESS;
 }
 
 NRI_INLINE void CommandAllocatorMetal::Reset() {
@@ -99,8 +101,7 @@ MTL::Resource* CommandAllocatorMetal::AcquireTransientResource(const TransientRe
         textureDesc->release();
     }
 
-    if (!resource)
-        return nullptr;
+    NRI_RETURN_ON_FAILURE(&m_Device, resource, nullptr, "a transient resource failed, size = %" PRIu64 ", %ux%u!", (uint64_t)desc.size, (uint32_t)desc.width, (uint32_t)desc.height);
 
     m_Device.AddResidency(resource);
 
@@ -152,8 +153,7 @@ MTL::GPUAddress CommandAllocatorMetal::Upload(const void* data, uint64_t size, u
 
         MTL::Buffer* buffer = m_Device.GetNativeObject()->newBuffer((NS::UInteger)chunkSize, MTL::ResourceStorageModeShared | MTL::ResourceCPUCacheModeWriteCombined | MTL::ResourceHazardTrackingModeUntracked);
 
-        if (!buffer)
-            return 0;
+        NRI_RETURN_ON_FAILURE(&m_Device, buffer, 0, "newBuffer() for uploads failed, size = %" PRIu64 "!", chunkSize);
 
         m_Device.AddResidency(buffer);
         m_UploadChunks.push_back({buffer, (uint8_t*)buffer->contents(), buffer->gpuAddress(), 0, chunkSize, 0});
