@@ -23,6 +23,10 @@ struct QueueMetal final : public DebugNameBase {
         return m_Queue;
     }
 
+    inline bool IsLost() const {
+        return m_Error.load() != nullptr;
+    }
+
     Result Create();
     Result Create(MTL4::CommandQueue* queue);
     Result Submit(const QueueSubmitDesc& queueSubmitDesc);

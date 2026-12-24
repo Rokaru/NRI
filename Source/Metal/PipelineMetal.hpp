@@ -225,6 +225,118 @@ static inline bool IsConvertedShader(const ShaderDesc& shader) {
     return IsDXIL(shader) || IsMetalBundle(shader);
 }
 
+// An element of a DXIL signature ("DxilProgramSignatureElement")
+struct SignatureElementDXIL {
+    uint32_t stream;
+    uint32_t nameOffset;
+    uint32_t semanticIndex;
+    uint32_t systemValue;
+    uint32_t componentType;
+    uint32_t registerIndex;
+    uint8_t mask;
+    uint8_t neverWrittenMask;
+    uint16_t unused;
+    uint32_t minPrecision;
+};
+
+static_assert(sizeof(SignatureElementDXIL) == 32, "DXIL container layout is fixed");
+
+// Hashes what a DXIL shader declares to output (part "OSG1" of the container), returns "false" if this is unknown
+static inline bool HashOutputSignature(const ShaderDesc& shader, uint64_t& hash) {
+    constexpr size_t HEADER_SIZE = 32;     // the last field is the number of parts, their offsets follow
+    constexpr size_t PART_HEADER_SIZE = 8; // name, size
+    const uint8_t* container = (const uint8_t*)shader.bytecode;
+    uint32_t partNum = 0;
+
+    if (!IsDXIL(shader) || shader.size < HEADER_SIZE)
+        return false;
+
+    memcpy(&partNum, container + HEADER_SIZE - sizeof(partNum), sizeof(partNum));
+
+    for (uint64_t i = 0; i < partNum && HEADER_SIZE + (i + 1) * sizeof(uint32_t) <= shader.size; i++) {
+        uint32_t partOffset = 0;
+        uint32_t size = 0;
+        memcpy(&partOffset, container + HEADER_SIZE + i * sizeof(partOffset), sizeof(partOffset));
+
+        if ((uint64_t)partOffset + PART_HEADER_SIZE > shader.size)
+            return false;
+
+        const uint8_t* data = container + partOffset + PART_HEADER_SIZE;
+        memcpy(&size, data - sizeof(size), sizeof(size));
+
+        if (size > shader.size - partOffset - PART_HEADER_SIZE)
+            return false;
+
+        if (memcmp(container + partOffset, "OSG1", 4) != 0)
+            continue;
+
+        uint32_t elements[2] = {}; // their number and offset in "data"
+
+        if (size < sizeof(elements))
+            return false;
+
+        memcpy(elements, data, sizeof(elements));
+        hash = Fnv1a64(FNV_INIT, &elements[0], sizeof(elements[0]));
+
+        for (uint64_t j = 0; j < elements[0]; j++) {
+            SignatureElementDXIL element = {};
+            const uint64_t offset = elements[1] + j * sizeof(element);
+
+            if (offset + sizeof(element) > size)
+                return false;
+
+            memcpy(&element, data + offset, sizeof(element));
+
+            if (element.nameOffset >= size)
+                return false;
+
+            const uint8_t* name = data + element.nameOffset;
+            const uint8_t* nameEnd = (const uint8_t*)memchr(name, 0, size - element.nameOffset);
+
+            if (!nameEnd)
+                return false;
+
+            hash = Fnv1a64(hash, name, nameEnd - name);
+
+            // Not a part of the interface
+            element.nameOffset = 0;
+            element.neverWrittenMask = 0;
+            element.unused = 0;
+            hash = Fnv1a64(hash, &element, sizeof(element));
+        }
+
+        hash ^= hash >> 32;
+
+        return true;
+    }
+
+    return false;
+}
+
+// "PipelineCacheMetal" keys. They follow from the pipeline alone, not from the order of "shaders" or the converted code
+static inline uint64_t GetShaderCacheKey(const ShaderDesc& shader) {
+    const char* entryPoint = shader.entryPointName ? shader.entryPointName : "main";
+    const uint64_t hash = Fnv1a64(HashWords(shader.bytecode, shader.size), entryPoint, strlen(entryPoint));
+
+    return hash ^ (hash >> 32);
+}
+
+// Outputs of the last stage before rasterization. Archives keep a stage's binary once, and a fragment shader is rarely used with several output lists:
+// neither it nor the stage before it ends up in several groups
+static inline uint64_t GetCacheKey(const GraphicsPipelineDesc& desc) {
+    for (StageBits stage : {StageBits::GEOMETRY_SHADER, StageBits::TESS_EVALUATION_SHADER, StageBits::MESH_SHADER, StageBits::VERTEX_SHADER}) {
+        for (uint32_t i = 0; i < desc.shaderNum; i++) {
+            const ShaderDesc& shader = desc.shaders[i];
+            uint64_t hash = 0;
+
+            if (shader.stage == stage)
+                return HashOutputSignature(shader, hash) ? hash : GetShaderCacheKey(shader);
+        }
+    }
+
+    return 0; // no such pipeline
+}
+
 struct ConvertedVertexInputDescMetal {
     const char* name;
     size_t nameLength;
@@ -722,9 +834,9 @@ static inline Result LoadMetalBundle(DeviceMetal& device, const PipelineLayoutMe
 }
 
 // "failOnMiss" without a cache fails, since there is nothing to look up in
-static inline MTL::ComputePipelineState* NewComputePipeline(DeviceMetal& device, const PipelineCache* cache, bool failOnMiss, const MTL4::ComputePipelineDescriptor* desc, const MTL4::PipelineStageDynamicLinkingDescriptor* linking, NS::Error** error) {
+static inline MTL::ComputePipelineState* NewComputePipeline(DeviceMetal& device, const PipelineCache* cache, uint64_t cacheKey, bool failOnMiss, const MTL4::ComputePipelineDescriptor* desc, const MTL4::PipelineStageDynamicLinkingDescriptor* linking, NS::Error** error) {
     if (cache)
-        return ((PipelineCacheMetal*)cache)->NewComputePipeline(desc, linking, failOnMiss, error);
+        return ((PipelineCacheMetal*)cache)->NewComputePipeline(cacheKey, desc, linking, failOnMiss, error);
 
     if (failOnMiss)
         return nullptr;
@@ -734,9 +846,9 @@ static inline MTL::ComputePipelineState* NewComputePipeline(DeviceMetal& device,
     return linking ? compiler->newComputePipelineState(desc, linking, nullptr, error) : compiler->newComputePipelineState(desc, nullptr, error);
 }
 
-static inline MTL::RenderPipelineState* NewRenderPipeline(DeviceMetal& device, const PipelineCache* cache, bool failOnMiss, const MTL4::PipelineDescriptor* desc, NS::Error** error) {
+static inline MTL::RenderPipelineState* NewRenderPipeline(DeviceMetal& device, const PipelineCache* cache, uint64_t cacheKey, bool failOnMiss, const MTL4::PipelineDescriptor* desc, NS::Error** error) {
     if (cache)
-        return ((PipelineCacheMetal*)cache)->NewRenderPipeline(desc, failOnMiss, error);
+        return ((PipelineCacheMetal*)cache)->NewRenderPipeline(cacheKey, desc, failOnMiss, error);
 
     if (failOnMiss)
         return nullptr;
@@ -1148,7 +1260,7 @@ Result PipelineMetal::Create(const ComputePipelineDesc& desc) {
         pipelineDesc->setRequiredThreadsPerThreadgroup(m_ThreadGroup);
 
         NS::Error* error = nullptr;
-        m_Compute = NewComputePipeline(m_Device, desc.cache, failOnCacheMiss, pipelineDesc, nullptr, &error);
+        m_Compute = NewComputePipeline(m_Device, desc.cache, desc.cache ? GetShaderCacheKey(desc.shader) : 0, failOnCacheMiss, pipelineDesc, nullptr, &error);
 
         if (!m_Compute) {
             result = Result::FAILURE;
@@ -1408,9 +1520,15 @@ Result PipelineMetal::Create(const RayTracingPipelineDesc& desc) {
         dynamicLinking->setMaxCallStackDepth(desc.recursionMaxDepth + 3);
 
         const bool failOnCacheMiss = desc.flags & RayTracingPipelineBits::FAIL_ON_CACHE_MISS;
+        uint64_t cacheKey = FNV_INIT;
+
+        for (uint32_t i = 0; i < shaderLibrary.shaderNum && desc.cache; i++) {
+            const uint64_t shaderKey = GetShaderCacheKey(shaderLibrary.shaders[i]);
+            cacheKey = Fnv1a64(cacheKey, &shaderKey, sizeof(shaderKey));
+        }
 
         NS::Error* error = nullptr;
-        m_Compute = NewComputePipeline(m_Device, desc.cache, failOnCacheMiss, pipelineDesc, dynamicLinking, &error);
+        m_Compute = NewComputePipeline(m_Device, desc.cache, cacheKey, failOnCacheMiss, pipelineDesc, dynamicLinking, &error);
 
         if (!m_Compute) {
             result = Result::FAILURE;
@@ -1941,7 +2059,7 @@ Result PipelineMetal::Create(const GraphicsPipelineDesc& desc) {
 #endif
 
         if (result == Result::SUCCESS) {
-            m_Render = NewRenderPipeline(m_Device, desc.cache, failOnCacheMiss, isMesh ? (MTL4::PipelineDescriptor*)mpd : (MTL4::PipelineDescriptor*)pd, &error);
+            m_Render = NewRenderPipeline(m_Device, desc.cache, desc.cache ? GetCacheKey(desc) : 0, failOnCacheMiss, isMesh ? (MTL4::PipelineDescriptor*)mpd : (MTL4::PipelineDescriptor*)pd, &error);
 
             if (!m_Render) {
                 result = Result::FAILURE;

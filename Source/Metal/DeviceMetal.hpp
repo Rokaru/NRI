@@ -351,6 +351,17 @@ NRI_INLINE Result DeviceMetal::WaitIdle() {
     return Result::SUCCESS;
 }
 
+bool DeviceMetal::IsLost() const {
+    for (uint32_t i = 0; i < QUEUE_TYPE_NUM; i++) {
+        for (uint32_t j = 0; j < m_Desc.adapterDesc.queueNum[i]; j++) {
+            if (m_Queues[i][j]->IsLost())
+                return true;
+        }
+    }
+
+    return false;
+}
+
 NRI_INLINE Result DeviceMetal::QueryVideoMemoryInfo(MemoryLocation memoryLocation, VideoMemoryInfo& videoMemoryInfo) const {
     MaybeUnused(memoryLocation);
 

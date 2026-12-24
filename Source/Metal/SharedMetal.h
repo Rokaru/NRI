@@ -146,6 +146,38 @@ static_assert(sizeof(DispatchRaysIndirectDesc) == sizeof(IRDispatchRaysDescripto
 static_assert(offsetof(DispatchRaysIndirectDesc, width) == offsetof(IRDispatchRaysDescriptor, Width), "'DispatchRaysIndirectDesc' must match 'IRDispatchRaysDescriptor'");
 #endif
 
+// For big data: FNV-1a over 64-bit words in four independent lanes, the high half folded back (any changed word changes the hash)
+static inline uint64_t HashWords(const void* data, size_t size) {
+    const uint8_t* bytes = (const uint8_t*)data;
+    uint64_t lanes[4] = {FNV_INIT ^ size, FNV_INIT + 1, FNV_INIT + 2, FNV_INIT + 3};
+    uint64_t words[4];
+
+    auto mix = [](uint64_t hash, uint64_t word) {
+        hash = (hash ^ word) * FNV_PRIME;
+
+        return hash ^ (hash >> 32);
+    };
+
+    for (; size >= sizeof(words); size -= sizeof(words), bytes += sizeof(words)) {
+        memcpy(words, bytes, sizeof(words));
+
+        for (uint32_t i = 0; i < 4; i++)
+            lanes[i] = mix(lanes[i], words[i]);
+    }
+
+    memset(words, 0, sizeof(words));
+
+    if (size)
+        memcpy(words, bytes, size);
+
+    uint64_t hash = FNV_INIT;
+
+    for (uint32_t i = 0; i < 4; i++)
+        hash = mix(hash, mix(lanes[i], words[i]));
+
+    return hash;
+}
+
 // Texture atomics: 32-bit "R32Uint" and "R32Sint", 64-bit min/max "RG32Uint" (Apple8+)
 static inline bool IsAtomicFormat(MTL::Device& device, Format format) {
     if (format == Format::RG32_UINT)

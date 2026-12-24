@@ -53,6 +53,7 @@ struct DeviceMetal final : public DeviceBase {
     Result CreatePlacedTexture(Memory* memory, uint64_t offset, const TextureDesc& textureDesc, Texture*& texture);
     Result CreatePlacedAccelerationStructure(Memory* memory, uint64_t offset, const AccelerationStructureDesc& accelerationStructureDesc, AccelerationStructure*& accelerationStructure);
     Result WaitIdle();
+    bool IsLost() const; // a queue has failed
     FormatSupportBits GetFormatSupport(Format format) const;
     bool IsUpscalerSupported(UpscalerType upscalerType) const;
     void GetMemoryDesc2(const BufferDesc& bufferDesc, MemoryLocation memoryLocation, MemoryDesc& memoryDesc);
