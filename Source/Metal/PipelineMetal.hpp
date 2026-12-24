@@ -1578,8 +1578,10 @@ Result PipelineMetal::Create(const RayTracingPipelineDesc& desc) {
                 m_IntersectionFunctionTable->setFunction(m_Compute->functionHandle(NS::String::string(kIRIndirectProceduralIntersectionFunctionName, NS::UTF8StringEncoding)), 1);
 
             m_IntersectionFunctionTable->setVisibleFunctionTable(m_VisibleFunctionTable, 0);
-        } else
+        } else {
+            NRI_REPORT_ERROR(&m_Device, "Metal function table creation failed, %u functions!", slotNum + 1);
             result = Result::OUT_OF_MEMORY;
+        }
     }
 
     // Shader group identifiers
@@ -2094,6 +2096,11 @@ Result PipelineMetal::Create(const GraphicsPipelineDesc& desc) {
 
     m_DepthStencil = m_Device.GetNativeObject()->newDepthStencilState(dd);
     dd->release();
+
+    if (!m_DepthStencil) {
+        NRI_REPORT_ERROR(&m_Device, "newDepthStencilState() failed!");
+        result = Result::FAILURE;
+    }
 
     if (pd)
         pd->release();

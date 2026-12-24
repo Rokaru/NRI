@@ -45,8 +45,7 @@ Result SwapChainMetal::Create(const SwapChainDesc& desc) {
     CFStringRef colorSpaceName = desc.format == SwapChainFormat::BT709_G10_16BIT ? kCGColorSpaceExtendedLinearSRGB : (desc.format == SwapChainFormat::BT2020_G2084_10BIT ? kCGColorSpaceITUR_2100_PQ : kCGColorSpaceSRGB);
     CGColorSpaceRef colorSpace = CGColorSpaceCreateWithName(colorSpaceName);
 
-    if (!colorSpace)
-        return Result::FAILURE;
+    NRI_RETURN_ON_FAILURE(&m_Device, colorSpace, Result::FAILURE, "CGColorSpaceCreateWithName() failed!");
 
     m_Layer->setColorspace(colorSpace);
     CGColorSpaceRelease(colorSpace);
@@ -71,8 +70,7 @@ Result SwapChainMetal::Create(const SwapChainDesc& desc) {
     if (m_IsWaitable) {
         m_PresentEvent = m_Device.GetNativeObject()->newSharedEvent();
 
-        if (!m_PresentEvent)
-            return Result::OUT_OF_MEMORY;
+        NRI_RETURN_ON_FAILURE(&m_Device, m_PresentEvent, Result::OUT_OF_MEMORY, "newSharedEvent() failed!");
     }
 
     // "maximumDrawableCount" (2 or 3) is the only latency control: "queuedFrameNum" frames can be queued in addition to the one being rendered.

@@ -36,8 +36,7 @@ Result BufferMetal::Create(const BufferDesc& desc, MemoryLocation location) {
     m_Location = location;
     m_Buffer = m_Device.GetNativeObject()->newBuffer((NS::UInteger)desc.size, GetBufferOptions(location));
 
-    if (!m_Buffer)
-        return Result::OUT_OF_MEMORY;
+    NRI_RETURN_ON_FAILURE(&m_Device, m_Buffer, Result::OUT_OF_MEMORY, "newBuffer() failed, size = %" PRIu64 "!", desc.size);
 
     m_Device.AddResidency(m_Buffer);
     m_IsResident = true;
@@ -62,7 +61,9 @@ NRI_INLINE Result BufferMetal::Bind(MemoryMetal& memory, uint64_t offset) {
     m_Location = memory.GetLocation();
     m_Buffer = memory.GetNativeObject()->newBuffer((NS::UInteger)m_Desc.size, GetBufferOptions(m_Location), (NS::UInteger)offset);
 
-    return m_Buffer ? Result::SUCCESS : Result::FAILURE;
+    NRI_RETURN_ON_FAILURE(&m_Device, m_Buffer, Result::FAILURE, "newBuffer() in a heap failed, size = %" PRIu64 ", offset = %" PRIu64 "!", m_Desc.size, offset);
+
+    return Result::SUCCESS;
 }
 
 NRI_INLINE void BufferMetal::GetMemoryDesc(MemoryLocation location, MemoryDesc& memoryDesc) const {

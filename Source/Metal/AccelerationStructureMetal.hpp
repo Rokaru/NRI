@@ -262,16 +262,14 @@ Result AccelerationStructureMetal::Allocate() {
 
     m_AccelerationStructure = m_Device.GetNativeObject()->newAccelerationStructure((NS::UInteger)m_Size);
 
-    if (!m_AccelerationStructure)
-        return Result::OUT_OF_MEMORY;
+    NRI_RETURN_ON_FAILURE(&m_Device, m_AccelerationStructure, Result::OUT_OF_MEMORY, "newAccelerationStructure() failed, size = %" PRIu64 "!", m_Size);
 
     m_Device.AddResidency(m_AccelerationStructure);
 
     if (m_Type == AccelerationStructureType::TOP_LEVEL) {
         m_ShaderBindingHeader = m_Device.GetNativeObject()->newBuffer((NS::UInteger)GetTopLevelHeaderSize(m_InstanceNum), MTL::ResourceStorageModePrivate | MTL::ResourceHazardTrackingModeUntracked);
 
-        if (!m_ShaderBindingHeader)
-            return Result::OUT_OF_MEMORY;
+        NRI_RETURN_ON_FAILURE(&m_Device, m_ShaderBindingHeader, Result::OUT_OF_MEMORY, "newBuffer() failed, %u instances!", m_InstanceNum);
 
         m_Device.AddResidency(m_ShaderBindingHeader);
     }
@@ -286,14 +284,12 @@ Result AccelerationStructureMetal::Bind(MemoryMetal& memory, uint64_t offset) {
     MTL::Heap* heap = memory.GetNativeObject();
     m_AccelerationStructure = heap->newAccelerationStructure((NS::UInteger)m_Size, (NS::UInteger)offset);
 
-    if (!m_AccelerationStructure)
-        return Result::FAILURE;
+    NRI_RETURN_ON_FAILURE(&m_Device, m_AccelerationStructure, Result::FAILURE, "newAccelerationStructure() in a heap failed, size = %" PRIu64 ", offset = %" PRIu64 "!", m_Size, offset);
 
     if (m_Type == AccelerationStructureType::TOP_LEVEL) {
         m_ShaderBindingHeader = heap->newBuffer((NS::UInteger)GetTopLevelHeaderSize(m_InstanceNum), heap->resourceOptions(), (NS::UInteger)(offset + m_HeaderOffset));
 
-        if (!m_ShaderBindingHeader)
-            return Result::FAILURE;
+        NRI_RETURN_ON_FAILURE(&m_Device, m_ShaderBindingHeader, Result::FAILURE, "newBuffer() in a heap failed, %u instances!", m_InstanceNum);
     }
 
     return Result::SUCCESS;
