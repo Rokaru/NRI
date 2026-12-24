@@ -23,8 +23,7 @@ Result DescriptorPoolMetal::Create(const DescriptorPoolDesc& desc) {
     if (m_ResourceCapacity) {
         m_ResourceHeap = m_Device.GetNativeObject()->newBuffer(m_ResourceCapacity * DESCRIPTOR_ENTRY_SIZE, MTL::ResourceStorageModeShared);
 
-        if (!m_ResourceHeap)
-            return Result::OUT_OF_MEMORY;
+        NRI_RETURN_ON_FAILURE(&m_Device, m_ResourceHeap, Result::OUT_OF_MEMORY, "newBuffer() failed, %u resource descriptors!", m_ResourceCapacity);
 
         m_Device.AddResidency(m_ResourceHeap);
         m_ResourceHeapAddress = m_ResourceHeap->gpuAddress();
@@ -34,8 +33,7 @@ Result DescriptorPoolMetal::Create(const DescriptorPoolDesc& desc) {
     if (m_SamplerCapacity) {
         m_SamplerHeap = m_Device.GetNativeObject()->newBuffer(m_SamplerCapacity * DESCRIPTOR_ENTRY_SIZE, MTL::ResourceStorageModeShared);
 
-        if (!m_SamplerHeap)
-            return Result::OUT_OF_MEMORY;
+        NRI_RETURN_ON_FAILURE(&m_Device, m_SamplerHeap, Result::OUT_OF_MEMORY, "newBuffer() failed, %u sampler descriptors!", m_SamplerCapacity);
 
         m_Device.AddResidency(m_SamplerHeap);
         m_SamplerHeapAddress = m_SamplerHeap->gpuAddress();

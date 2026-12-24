@@ -279,8 +279,7 @@ Result PipelineCacheMetal::Create(const PipelineCacheDesc& desc) {
     m_Serializer = m_Device.GetNativeObject()->newPipelineDataSetSerializer(serializerDesc);
     serializerDesc->release();
 
-    if (!m_Serializer)
-        return Result::FAILURE;
+    NRI_RETURN_ON_FAILURE(&m_Device, m_Serializer, Result::FAILURE, "newPipelineDataSetSerializer() failed!");
 
     MTL4::CompilerDescriptor* compilerDesc = MTL4::CompilerDescriptor::alloc()->init();
     compilerDesc->setPipelineDataSetSerializer(m_Serializer);

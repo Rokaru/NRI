@@ -11,8 +11,7 @@ Result FenceMetal::Create(uint64_t initialValue) {
 
     m_Event = m_Device.GetNativeObject()->newSharedEvent();
 
-    if (!m_Event)
-        return Result::OUT_OF_MEMORY;
+    NRI_RETURN_ON_FAILURE(&m_Device, m_Event, Result::OUT_OF_MEMORY, "newSharedEvent() failed!");
 
     m_Event->setSignaledValue(m_NextValue);
 

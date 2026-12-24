@@ -115,8 +115,8 @@ Result TextureMetal::Create(const TextureDesc& desc, MemoryLocation location) {
     m_Texture = m_Device.GetNativeObject()->newTexture(nativeDesc);
     nativeDesc->release();
 
-    if (!m_Texture)
-        return Result::OUT_OF_MEMORY;
+    NRI_RETURN_ON_FAILURE(&m_Device, m_Texture, Result::OUT_OF_MEMORY, "newTexture() failed, %ux%ux%u, %u layers, %u mips, %u samples, format %s!",
+        (uint32_t)m_Desc.width, (uint32_t)m_Desc.height, (uint32_t)m_Desc.depth, (uint32_t)m_Desc.layerNum, (uint32_t)m_Desc.mipNum, (uint32_t)m_Desc.sampleNum, GetFormatProps(m_Desc.format).name);
 
     m_Device.AddResidency(m_Texture);
     m_IsResident = true;
@@ -145,7 +145,10 @@ Result TextureMetal::Bind(MemoryMetal& memory, uint64_t offset) {
     m_Texture = memory.GetNativeObject()->newTexture(desc, (NS::UInteger)offset);
     desc->release();
 
-    return m_Texture ? Result::SUCCESS : Result::FAILURE;
+    NRI_RETURN_ON_FAILURE(&m_Device, m_Texture, Result::FAILURE, "newTexture() in a heap failed, %ux%ux%u, %u layers, %u mips, %u samples, format %s, offset = %" PRIu64 "!",
+        (uint32_t)m_Desc.width, (uint32_t)m_Desc.height, (uint32_t)m_Desc.depth, (uint32_t)m_Desc.layerNum, (uint32_t)m_Desc.mipNum, (uint32_t)m_Desc.sampleNum, GetFormatProps(m_Desc.format).name, offset);
+
+    return Result::SUCCESS;
 }
 
 NRI_INLINE void TextureMetal::GetMemoryDesc(MemoryLocation location, MemoryDesc& memoryDesc) const {
@@ -190,10 +193,11 @@ MTL::Texture* TextureMetal::GetDrawableView(MTL::PixelFormat format) {
 
     NRI_CHECK(m_DrawableViewNum < GetCountOf(m_DrawableViews), "Too many view formats of a swap chain texture");
 
-    MTL::Texture* view = m_DrawableViewNum < GetCountOf(m_DrawableViews) ? m_Texture->newTextureView(format) : nullptr;
-
-    if (!view)
+    if (m_DrawableViewNum == GetCountOf(m_DrawableViews))
         return m_Texture;
+
+    MTL::Texture* view = m_Texture->newTextureView(format);
+    NRI_RETURN_ON_FAILURE(&m_Device, view, m_Texture, "newTextureView() of a swap chain texture failed!");
 
     m_DrawableViews[m_DrawableViewNum++] = {format, view};
 

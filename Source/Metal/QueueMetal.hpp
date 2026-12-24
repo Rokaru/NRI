@@ -77,8 +77,7 @@ Result QueueMetal::Create(MTL4::CommandQueue* queue) {
 }
 
 Result QueueMetal::Finalize() {
-    if (!m_Queue)
-        return Result::FAILURE;
+    NRI_RETURN_ON_FAILURE(&m_Device, m_Queue, Result::FAILURE, "newMTL4CommandQueue() failed!");
 
     // The device residency set covers all command buffers committed to the queue
     m_Queue->addResidencySet(m_Device.GetResidencySet());
@@ -86,8 +85,7 @@ Result QueueMetal::Finalize() {
     m_IdleEvent = m_Device.GetNativeObject()->newSharedEvent();
     m_PendingCommits = dispatch_group_create();
 
-    if (!m_IdleEvent || !m_PendingCommits)
-        return Result::OUT_OF_MEMORY;
+    NRI_RETURN_ON_FAILURE(&m_Device, m_IdleEvent && m_PendingCommits, Result::OUT_OF_MEMORY, "newSharedEvent() or dispatch_group_create() failed!");
 
     return Result::SUCCESS;
 }
@@ -237,8 +235,7 @@ Result QueueMetal::BeginTransfer(uint64_t stagingSize, MTL4::ComputeCommandEncod
     if (!m_TransferCommandBuffer)
         m_TransferCommandBuffer = m_Device.GetNativeObject()->newCommandBuffer();
 
-    if (!m_TransferAllocator || !m_TransferCommandBuffer)
-        return Result::OUT_OF_MEMORY;
+    NRI_RETURN_ON_FAILURE(&m_Device, m_TransferAllocator && m_TransferCommandBuffer, Result::OUT_OF_MEMORY, "newCommandAllocator() or newCommandBuffer() failed!");
 
     if (!m_TransferBuffer || m_TransferBuffer->length() < stagingSize) {
         if (m_TransferBuffer) {
@@ -248,8 +245,7 @@ Result QueueMetal::BeginTransfer(uint64_t stagingSize, MTL4::ComputeCommandEncod
 
         m_TransferBuffer = m_Device.GetNativeObject()->newBuffer(stagingSize, MTL::ResourceStorageModeShared | MTL::ResourceHazardTrackingModeUntracked);
 
-        if (!m_TransferBuffer)
-            return Result::OUT_OF_MEMORY;
+        NRI_RETURN_ON_FAILURE(&m_Device, m_TransferBuffer, Result::OUT_OF_MEMORY, "newBuffer() for staging failed, size = %" PRIu64 "!", stagingSize);
 
         m_Device.AddResidency(m_TransferBuffer);
     }
