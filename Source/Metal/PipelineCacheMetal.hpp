@@ -257,6 +257,162 @@ static inline void ReleasePendingPipeline(const PendingPipelineMetal& pendingPip
         pendingPipeline.linking->release();
 }
 
+// Metal makes a work folder "com.apple.gpuarchiver/gpuarchiver-XXXXXX" in the user's cache folder at a serializer's first capture and never removes it
+// (macOS 27.2, up to hundreds of MB each, they pile up for days). Programs without a bundle identifier share the place, and the name doesn't tell whose
+// a folder is. Thus the first pipeline a serializer captures is an empty kernel with a name used once, a marker: the folder whose only descriptor has
+// this name is ours. In any doubt nothing is removed. Folders are opened relative to each other, links are never followed
+struct WorkFolderMetal {
+    char name[NAME_MAX + 1];
+    dev_t device;
+    ino_t inode;
+    timespec birthTime;
+};
+
+static inline int OpenFolderAt(int at, const char* name) {
+    return openat(at, name, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC);
+}
+
+// "true" if the only thing in "folder" (closed here) is a file with "marker" in it
+static inline bool IsMarkerAlone(int folder, const char* marker) {
+    DIR* d = folder != -1 ? fdopendir(folder) : nullptr;
+
+    if (!d) {
+        if (folder != -1)
+            close(folder);
+
+        return false;
+    }
+
+    uint32_t entryNum = 0;
+    bool isFound = false;
+
+    while (const dirent* e = readdir(d)) {
+        if (!strcmp(e->d_name, ".") || !strcmp(e->d_name, ".."))
+            continue;
+
+        if (++entryNum > 1)
+            break;
+
+        const int file = openat(dirfd(d), e->d_name, O_RDONLY | O_NOFOLLOW | O_NONBLOCK | O_CLOEXEC);
+        struct stat st = {};
+
+        if (file == -1)
+            break;
+
+        if (!fstat(file, &st) && S_ISREG(st.st_mode)) {
+            char data[4096];
+            const ssize_t size = read(file, data, sizeof(data));
+            isFound = size > 0 && memmem(data, (size_t)size, marker, strlen(marker)) != nullptr;
+        }
+
+        close(file);
+    }
+
+    closedir(d);
+
+    return isFound && entryNum == 1;
+}
+
+// Finds the one folder in "archiverFolder" with the marker, not older than "begin"
+static inline bool FindWorkFolder(int archiverFolder, const char* marker, time_t begin, WorkFolderMetal& workFolder) {
+    const int copy = OpenFolderAt(archiverFolder, ".");
+    DIR* d = copy != -1 ? fdopendir(copy) : nullptr;
+
+    if (!d) {
+        if (copy != -1)
+            close(copy);
+
+        return false;
+    }
+
+    uint32_t foundNum = 0;
+
+    while (const dirent* e = readdir(d)) {
+        struct stat st = {};
+
+        if (strncmp(e->d_name, "gpuarchiver-", 12) || fstatat(archiverFolder, e->d_name, &st, AT_SYMLINK_NOFOLLOW) || !S_ISDIR(st.st_mode) || st.st_birthtimespec.tv_sec < begin)
+            continue;
+
+        const int folder = OpenFolderAt(archiverFolder, e->d_name);
+
+        if (folder == -1)
+            continue;
+
+        if (!fstat(folder, &st) && IsMarkerAlone(OpenFolderAt(folder, "descriptor"), marker) && strlcpy(workFolder.name, e->d_name, sizeof(workFolder.name)) < sizeof(workFolder.name)) {
+            workFolder.device = st.st_dev;
+            workFolder.inode = st.st_ino;
+            workFolder.birthTime = st.st_birthtimespec;
+            foundNum++;
+        }
+
+        close(folder);
+    }
+
+    closedir(d);
+
+    return foundNum == 1;
+}
+
+// Closes "folder"
+static inline void RemoveFolderContents(int folder, dev_t device, uint32_t depth) {
+    DIR* d = fdopendir(folder);
+
+    if (!d) {
+        close(folder);
+
+        return;
+    }
+
+    // Entries may be skipped if others are removed meanwhile
+    for (bool isRemoved = true; isRemoved;) {
+        isRemoved = false;
+        rewinddir(d);
+
+        while (const dirent* e = readdir(d)) {
+            struct stat st = {};
+
+            if (!strcmp(e->d_name, ".") || !strcmp(e->d_name, "..") || fstatat(dirfd(d), e->d_name, &st, AT_SYMLINK_NOFOLLOW) || st.st_dev != device)
+                continue;
+
+            const bool isFolder = S_ISDIR(st.st_mode);
+
+            if (isFolder && depth) {
+                const int subfolder = OpenFolderAt(dirfd(d), e->d_name);
+
+                if (subfolder != -1)
+                    RemoveFolderContents(subfolder, device, depth - 1);
+            }
+
+            isRemoved |= !unlinkat(dirfd(d), e->d_name, isFolder ? AT_REMOVEDIR : 0);
+        }
+    }
+
+    closedir(d);
+}
+
+static inline bool IsSameFolder(const WorkFolderMetal& a, const WorkFolderMetal& b) {
+    return a.device == b.device && a.inode == b.inode;
+}
+
+// Only if the name still belongs to the folder found before. If another process puts an empty folder in its place after this check, that one is removed,
+// a folder with something in it never is
+static inline void RemoveWorkFolder(int archiverFolder, const WorkFolderMetal& workFolder) {
+    const int folder = OpenFolderAt(archiverFolder, workFolder.name);
+    struct stat st = {};
+
+    if (folder == -1)
+        return;
+
+    if (fstat(folder, &st) || st.st_dev != workFolder.device || st.st_ino != workFolder.inode || st.st_birthtimespec.tv_sec != workFolder.birthTime.tv_sec || st.st_birthtimespec.tv_nsec != workFolder.birthTime.tv_nsec) {
+        close(folder);
+
+        return;
+    }
+
+    RemoveFolderContents(folder, workFolder.device, 4);
+    unlinkat(archiverFolder, workFolder.name, AT_REMOVEDIR);
+}
+
 // Pipelines of a save going into one archive
 struct ArchiveGroupMetal {
     MTL4::PipelineDataSetSerializer* serializer = nullptr;
@@ -265,6 +421,8 @@ struct ArchiveGroupMetal {
     uint32_t pipelineNum = 0;
     uint32_t capturedNum = 0;
     char error[256] = {};
+    WorkFolderMetal workFolder = {}; // see "FindWorkFolders"
+    int archiverFolder = -1;
 };
 
 static inline void SetError(ArchiveGroupMetal& group, const char* what, const NS::Error* error) {
@@ -294,6 +452,106 @@ static inline void CreateSerializer(MTL::Device* device, ArchiveGroupMetal& grou
         SetError(group, "newCompiler() failed", error);
 }
 
+static inline bool CaptureMarker(MTL::Device* device, MTL4::Compiler* compiler, const char* marker) {
+    AutoreleasePoolMetal autoreleasePool;
+
+    char source[128];
+    snprintf(source, sizeof(source), "kernel void %s() {}", marker);
+
+    NS::Error* error = nullptr;
+    MTL::Library* library = device->newLibrary(NS::String::string(source, NS::UTF8StringEncoding), nullptr, &error);
+
+    if (!library)
+        return false;
+
+    MTL4::FunctionDescriptor* function = NewFunctionDescriptor(library, marker);
+    MTL4::ComputePipelineDescriptor* pipelineDesc = MTL4::ComputePipelineDescriptor::alloc()->init();
+    pipelineDesc->setComputeFunctionDescriptor(function);
+
+    MTL::ComputePipelineState* pipeline = compiler->newComputePipelineState(pipelineDesc, nullptr, &error);
+
+    if (pipeline)
+        pipeline->release();
+
+    pipelineDesc->release();
+    function->release();
+    library->release();
+
+    return pipeline != nullptr;
+}
+
+// Where Metal's archiver keeps the work folders of this program, "-1" if unknown
+static inline int OpenArchiverFolder() {
+    AutoreleasePoolMetal autoreleasePool;
+
+    char path[PATH_MAX];
+    const size_t length = confstr(_CS_DARWIN_USER_CACHE_DIR, path, sizeof(path));
+    const NS::String* bundle = NS::Bundle::mainBundle()->bundleIdentifier();
+    const char* identifier = bundle ? bundle->utf8String() : nullptr;
+
+    if (!length || length > sizeof(path))
+        return -1;
+
+    if (bundle && (!identifier || !identifier[0] || identifier[0] == '.' || strchr(identifier, '/')))
+        return -1;
+
+    int folder = open(path, O_RDONLY | O_DIRECTORY | O_CLOEXEC); // "/var" is a link
+
+    for (const char* name : {identifier, "com.apple.gpuarchiver"}) {
+        if (folder == -1 || !name)
+            continue;
+
+        const int subfolder = OpenFolderAt(folder, name);
+        close(folder);
+        folder = subfolder;
+    }
+
+    return folder;
+}
+
+// Finds the work folders of all serializers and returns the folder they are in. If one isn't found or belongs to two serializers, the layout isn't the
+// known one: returns "-1" and nothing is removed. A serializer without a compiler captures nothing and has no folder
+static inline int FindWorkFolders(DeviceMetal& device, ArchiveGroupMetal* groups, uint32_t groupNum) {
+    int archiverFolder = -1;
+    bool isFound = true;
+
+    for (uint32_t i = 0; i < groupNum && isFound; i++) {
+        if (!groups[i].compiler)
+            continue;
+
+        char marker[64];
+        snprintf(marker, sizeof(marker), "nri_cache_%d_%08x%08x", (int)getpid(), arc4random(), arc4random());
+
+        const time_t begin = time(nullptr) - 1;
+        isFound = CaptureMarker(device.GetNativeObject(), groups[i].compiler, marker);
+
+        if (isFound && archiverFolder == -1)
+            archiverFolder = OpenArchiverFolder(); // may be made by the first capture
+
+        isFound = isFound && archiverFolder != -1 && FindWorkFolder(archiverFolder, marker, begin, groups[i].workFolder);
+
+        for (uint32_t j = 0; j < i && isFound; j++)
+            isFound = !groups[j].compiler || !IsSameFolder(groups[i].workFolder, groups[j].workFolder);
+    }
+
+    if (!isFound) {
+        static std::atomic_flag isReported = ATOMIC_FLAG_INIT; // once per process
+
+        if (!isReported.test_and_set())
+            NRI_REPORT_WARNING(&device, "Pipeline cache: Metal's work folders are not identified for sure and stay in 'com.apple.gpuarchiver'");
+
+        if (archiverFolder != -1)
+            close(archiverFolder);
+
+        archiverFolder = -1;
+    }
+
+    for (uint32_t i = 0; i < groupNum; i++)
+        groups[i].archiverFolder = groups[i].compiler ? archiverFolder : -1;
+
+    return archiverFolder;
+}
+
 // Runs on several threads at once, a group each: errors are reported by the caller
 static void SerializeGroup(void* groups, size_t i) {
     AutoreleasePoolMetal autoreleasePool; // "NS::Error" is autoreleased
@@ -317,6 +575,9 @@ static void SerializeGroup(void* groups, size_t i) {
 
     if (group.serializer)
         group.serializer->release();
+
+    if (group.archiverFolder != -1)
+        RemoveWorkFolder(group.archiverFolder, group.workFolder);
 }
 
 PipelineCacheMetal::PipelineCacheMetal(DeviceMetal& device)
@@ -475,6 +736,7 @@ uint32_t PipelineCacheMetal::SerializePipelines(Vector<PendingPipelineMetal>& pe
             CreateSerializer(m_Device.GetNativeObject(), groups[i]);
     }
 
+    const int archiverFolder = FindWorkFolders(m_Device, groups, groupNum);
     uint32_t captureFailNum = 0;
     char captureError[256] = {}; // the first one
 
@@ -513,6 +775,9 @@ uint32_t PipelineCacheMetal::SerializePipelines(Vector<PendingPipelineMetal>& pe
     }
 
     dispatch_apply_f(groupNum, DISPATCH_APPLY_AUTO, groups, SerializeGroup);
+
+    if (archiverFolder != -1)
+        close(archiverFolder);
 
     // Warnings, since the caller gets the result
     if (captureFailNum)
