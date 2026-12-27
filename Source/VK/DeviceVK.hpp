@@ -709,8 +709,14 @@ DeviceVK::~DeviceVK() {
     for (RenderPassCacheEntry& renderPass : m_RenderPasses)
         m_VK.DestroyRenderPass(m_Device, renderPass.handle, m_AllocationCallbackPtr);
 
-    for (VkFence fence : m_PendingAcquireFences)
+    // The presentation engine may still signal these fences: they can be destroyed only after that (or if the device is lost). The limit is for all of them
+    const auto acquireDeadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(NRI_TIMEOUT_PRESENT);
+    for (VkFence fence : m_PendingAcquireFences) {
+        while (m_VK.GetFenceStatus(m_Device, fence) == VK_NOT_READY && std::chrono::steady_clock::now() < acquireDeadline)
+            std::this_thread::sleep_for(std::chrono::milliseconds(1));
+
         m_VK.DestroyFence(m_Device, fence, m_AllocationCallbackPtr);
+    }
 
     if (m_Vma)
         vmaDestroyAllocator(m_Vma);

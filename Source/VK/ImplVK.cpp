@@ -4,6 +4,9 @@
 
 #include "SharedVK.h"
 
+#include <chrono>
+#include <thread>
+
 #include "AccelerationStructureVK.h"
 #include "BufferVK.h"
 #include "CommandAllocatorVK.h"
