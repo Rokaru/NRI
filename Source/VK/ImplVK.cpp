@@ -1340,6 +1340,10 @@ static Result NRI_CALL QueuePresent(SwapChain& swapChain, Fence& releaseSemaphor
     return ((SwapChainVK&)swapChain).Present((FenceVK&)releaseSemaphore, presentId);
 }
 
+static void* NRI_CALL GetSwapChainWaitableObject(const SwapChain&) {
+    return nullptr;
+}
+
 Result DeviceVK::FillFunctionTable(SwapChainInterface& table) const {
     if (!m_Desc.features.swapChain)
         return Result::UNSUPPORTED;
@@ -1351,6 +1355,7 @@ Result DeviceVK::FillFunctionTable(SwapChainInterface& table) const {
     table.AcquireNextTexture = ::AcquireNextTexture;
     table.WaitForPresent = ::WaitForPresent;
     table.QueuePresent = ::QueuePresent;
+    table.GetSwapChainWaitableObject = ::GetSwapChainWaitableObject;
 
     return Result::SUCCESS;
 }

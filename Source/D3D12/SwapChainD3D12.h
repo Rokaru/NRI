@@ -34,6 +34,10 @@ struct SwapChainD3D12 final : public DisplayDescHelper, DebugNameBase {
         return DisplayDescHelper::GetDisplayDesc(m_Hwnd, displayDesc);
     }
 
+    inline void* GetWaitableObject() const {
+        return m_FrameLatencyWaitableObject;
+    }
+
     Texture* const* GetTextures(uint32_t& textureNum) const;
     Result AcquireNextTexture(uint32_t& textureIndex);
     Result WaitForPresent(uint64_t presentId);

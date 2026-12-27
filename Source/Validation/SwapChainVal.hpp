@@ -59,6 +59,10 @@ NRI_INLINE Result SwapChainVal::GetDisplayDesc(DisplayDesc& displayDesc) const {
     return GetSwapChainInterfaceImpl().GetDisplayDesc(*GetImpl(), displayDesc);
 }
 
+NRI_INLINE void* SwapChainVal::GetWaitableObject() const {
+    return GetSwapChainInterfaceImpl().GetSwapChainWaitableObject(*GetImpl());
+}
+
 NRI_INLINE Result SwapChainVal::SetLatencySleepMode(const LatencySleepMode& latencySleepMode) {
     NRI_RETURN_ON_FAILURE(&m_Device, m_SwapChainDesc.flags & SwapChainBits::ALLOW_LOW_LATENCY, Result::FAILURE, "Swap chain has not been created with 'ALLOW_LOW_LATENCY' flag");
 

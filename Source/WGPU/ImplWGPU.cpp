@@ -964,6 +964,10 @@ static Result NRI_CALL QueuePresent(SwapChain& swapChain, Fence&, uint64_t) {
     return ((SwapChainWGPU&)swapChain).Present();
 }
 
+static void* NRI_CALL GetSwapChainWaitableObject(const SwapChain&) {
+    return nullptr;
+}
+
 Result DeviceWGPU::FillFunctionTable(SwapChainInterface& table) const {
     if (!m_Desc.features.swapChain)
         return Result::UNSUPPORTED;
@@ -975,6 +979,7 @@ Result DeviceWGPU::FillFunctionTable(SwapChainInterface& table) const {
     table.AcquireNextTexture = ::AcquireNextTexture;
     table.WaitForPresent = ::WaitForPresent;
     table.QueuePresent = ::QueuePresent;
+    table.GetSwapChainWaitableObject = ::GetSwapChainWaitableObject;
 
     return Result::SUCCESS;
 }

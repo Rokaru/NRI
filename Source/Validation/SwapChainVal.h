@@ -28,6 +28,7 @@ struct SwapChainVal final : public ObjectVal {
     Result WaitForPresent(uint64_t presentId);
     Result Present(Fence& releaseSemaphore, uint64_t presentId);
     Result GetDisplayDesc(DisplayDesc& displayDesc) const;
+    void* GetWaitableObject() const;
 
     Result SetLatencySleepMode(const LatencySleepMode& latencySleepMode);
     Result SetLatencyMarker(uint64_t presentId, LatencyMarker latencyMarker);

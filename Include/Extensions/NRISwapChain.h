@@ -156,6 +156,11 @@ NriStruct(SwapChainInterface) {
     // Non-zero "presentId" values must strictly increase across frames for each swap chain, i.e. gaps are allowed
     // "releaseSemaphore" must be created with "SWAPCHAIN_SEMAPHORE" initial value (ignored in D3D)
     Nri(Result)             (NRI_CALL *QueuePresent)            (NriRef(SwapChain) swapChain, NriRef(Fence) releaseSemaphore, uint64_t presentId);
+
+    // D3D12: the frame latency waitable object (HANDLE) "WaitForPresent" waits for, to wait for it together with other objects or with another timeout.
+    // Each successful wait consumes one signal, as "WaitForPresent" does. Owned by the swap chain: don't close it, don't use it after "DestroySwapChain"
+    // NULL if the swap chain is not "WAITABLE", and in all other APIs
+    void*                   (NRI_CALL *GetSwapChainWaitableObject)  (const NriRef(SwapChain) swapChain);
 };
 
 /*

@@ -1333,6 +1333,10 @@ static Result NRI_CALL QueuePresent(SwapChain& swapChain, Fence&, uint64_t prese
     return ((SwapChainD3D12&)swapChain).Present(presentId);
 }
 
+static void* NRI_CALL GetSwapChainWaitableObject(const SwapChain& swapChain) {
+    return ((SwapChainD3D12&)swapChain).GetWaitableObject();
+}
+
 Result DeviceD3D12::FillFunctionTable(SwapChainInterface& table) const {
     if (!m_Desc.features.swapChain)
         return Result::UNSUPPORTED;
@@ -1344,6 +1348,7 @@ Result DeviceD3D12::FillFunctionTable(SwapChainInterface& table) const {
     table.AcquireNextTexture = ::AcquireNextTexture;
     table.WaitForPresent = ::WaitForPresent;
     table.QueuePresent = ::QueuePresent;
+    table.GetSwapChainWaitableObject = ::GetSwapChainWaitableObject;
 
     return Result::SUCCESS;
 }

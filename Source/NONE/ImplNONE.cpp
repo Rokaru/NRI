@@ -1407,6 +1407,10 @@ static Result NRI_CALL QueuePresent(SwapChain&, Fence&, uint64_t) {
     return Result::SUCCESS;
 }
 
+static void* NRI_CALL GetSwapChainWaitableObject(const SwapChain&) {
+    return nullptr;
+}
+
 Result DeviceNONE::FillFunctionTable(SwapChainInterface& table) const {
     table.CreateSwapChain = ::CreateSwapChain;
     table.DestroySwapChain = ::DestroySwapChain;
@@ -1415,6 +1419,7 @@ Result DeviceNONE::FillFunctionTable(SwapChainInterface& table) const {
     table.AcquireNextTexture = ::AcquireNextTexture;
     table.WaitForPresent = ::WaitForPresent;
     table.QueuePresent = ::QueuePresent;
+    table.GetSwapChainWaitableObject = ::GetSwapChainWaitableObject;
 
     return Result::SUCCESS;
 }
