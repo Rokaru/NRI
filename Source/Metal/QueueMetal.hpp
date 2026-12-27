@@ -219,7 +219,8 @@ Result QueueMetal::WaitForSignal(uint64_t value, uint64_t commitNum) {
             std::this_thread::sleep_for(std::chrono::microseconds(10));
     }
 
-    if (!isOver)
+    // Without all feedbacks nobody knows if there was an error
+    if (!isOver || (!areFeedbacksReceived() && !m_Error.load()))
         return Result::FAILURE;
 
     if (NS::Error* error = m_Error.load()) {
