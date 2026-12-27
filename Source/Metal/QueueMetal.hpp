@@ -192,15 +192,35 @@ NRI_INLINE void QueueMetal::GetCalibratedTimestamps(uint64_t& timestampGPU, uint
 }
 
 Result QueueMetal::WaitForSignal(uint64_t value, uint64_t commitNum) {
-    const bool isCompleted = m_IdleEvent->waitUntilSignaledValue(value, NRI_TIMEOUT_FENCE);
+    const auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(NRI_TIMEOUT_FENCE);
+    const auto areFeedbacksReceived = [&]() { return m_FeedbackNum.load(std::memory_order_acquire) >= commitNum; };
+
+    // A commit error says nothing about the other commits, which can still be executing. The work is over if the event is signaled or,
+    // should a failed queue not signal it, if the feedback handlers of all commits have been called
+    bool isCompleted = false;
+    bool isOver = false;
+
+    while (!isOver) {
+        const auto now = std::chrono::steady_clock::now();
+        const auto left = now < deadline ? std::chrono::duration_cast<std::chrono::milliseconds>(deadline - now).count() : 0;
+
+        isCompleted = m_IdleEvent->waitUntilSignaledValue(value, std::min<uint64_t>(left, 100));
+        isOver = isCompleted || (areFeedbacksReceived() && m_Error.load());
+
+        if (!left)
+            break;
+    }
 
     // Commit errors are reported by feedback handlers, which are called asynchronously after completion
     if (isCompleted) {
-        const auto deadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(NRI_TIMEOUT_FENCE);
+        const auto feedbackDeadline = std::chrono::steady_clock::now() + std::chrono::milliseconds(NRI_TIMEOUT_FENCE);
 
-        while (m_FeedbackNum.load(std::memory_order_acquire) < commitNum && std::chrono::steady_clock::now() < deadline)
+        while (!areFeedbacksReceived() && std::chrono::steady_clock::now() < feedbackDeadline)
             std::this_thread::sleep_for(std::chrono::microseconds(10));
     }
+
+    if (!isOver)
+        return Result::FAILURE;
 
     if (NS::Error* error = m_Error.load()) {
         AutoreleasePoolMetal autoreleasePool;
@@ -209,7 +229,7 @@ Result QueueMetal::WaitForSignal(uint64_t value, uint64_t commitNum) {
         return Result::DEVICE_LOST;
     }
 
-    return isCompleted ? Result::SUCCESS : Result::FAILURE;
+    return Result::SUCCESS;
 }
 
 NRI_INLINE Result QueueMetal::WaitIdle() {
