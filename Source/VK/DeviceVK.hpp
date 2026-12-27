@@ -683,7 +683,8 @@ DeviceVK::DeviceVK(const CallbackInterface& callbacks, const AllocationCallbacks
       }
     , m_RenderPasses(GetStdAllocator())
     , m_Framebuffers(GetStdAllocator())
-    , m_TransferContexts(GetStdAllocator()) {
+    , m_TransferContexts(GetStdAllocator())
+    , m_PendingAcquireFences(GetStdAllocator()) {
     m_AllocationCallbacks.pUserData = (void*)&GetAllocationCallbacks();
     m_AllocationCallbacks.pfnAllocation = vkAllocateHostMemory;
     m_AllocationCallbacks.pfnReallocation = vkReallocateHostMemory;
@@ -707,6 +708,9 @@ DeviceVK::~DeviceVK() {
 
     for (RenderPassCacheEntry& renderPass : m_RenderPasses)
         m_VK.DestroyRenderPass(m_Device, renderPass.handle, m_AllocationCallbackPtr);
+
+    for (VkFence fence : m_PendingAcquireFences)
+        m_VK.DestroyFence(m_Device, fence, m_AllocationCallbackPtr);
 
     if (m_Vma)
         vmaDestroyAllocator(m_Vma);
@@ -2377,6 +2381,10 @@ Result DeviceVK::ResolveDispatchTable(const Vector<const char*>& desiredDeviceEx
     GET_DEVICE_CORE_FUNC(DestroyQueryPool);
     GET_DEVICE_CORE_FUNC(DestroyCommandPool);
     GET_DEVICE_CORE_FUNC(DestroySemaphore);
+    GET_DEVICE_CORE_FUNC(CreateFence);
+    GET_DEVICE_CORE_FUNC(DestroyFence);
+    GET_DEVICE_CORE_FUNC(GetFenceStatus);
+    GET_DEVICE_CORE_FUNC(ResetFences);
     GET_DEVICE_CORE_FUNC(DestroyDescriptorPool);
     GET_DEVICE_CORE_FUNC(DestroyPipelineLayout);
     GET_DEVICE_CORE_FUNC(DestroyDescriptorSetLayout);
@@ -2716,6 +2724,22 @@ void DeviceVK::Destruct() {
 
 NRI_INLINE void DeviceVK::SetDebugName(const char* name) {
     SetDebugNameToTrivialObject(VK_OBJECT_TYPE_DEVICE, (uint64_t)m_Device, name);
+}
+
+// The presentation engine may still signal a fence of a destroyed swap chain: such fences are kept, signaled ones are gone with the next call
+NRI_INLINE void DeviceVK::DestroyAcquireFence(VkFence fence) {
+    ExclusiveScope lock(m_Lock);
+
+    m_PendingAcquireFences.push_back(fence);
+
+    size_t pendingNum = 0;
+    for (VkFence pendingFence : m_PendingAcquireFences) {
+        if (m_VK.GetFenceStatus(m_Device, pendingFence) == VK_SUCCESS)
+            m_VK.DestroyFence(m_Device, pendingFence, m_AllocationCallbackPtr);
+        else
+            m_PendingAcquireFences[pendingNum++] = pendingFence;
+    }
+    m_PendingAcquireFences.resize(pendingNum);
 }
 
 NRI_INLINE VkRenderPass DeviceVK::GetOrCreateRenderPass(const RenderPassDesc& desc) {

@@ -52,7 +52,11 @@ NriBits(SwapChainBits, uint8_t,
     ALLOW_LOW_LATENCY   = NriBit(3), // allow "NRILowLatency" functionality (requires "features.lowLatency")
 
     // Multiple ready frames may be consumed per vblank, discarding older frames; rendering can exceed the monitor refresh rate. Silently ignored if not supported
-    LATEST_READY        = NriBit(4)  // VK: with "VSYNC" prefer "FIFO_LATEST_READY" (the newest ready image at VBLANK, no tearing) over "FIFO" (requires "features.latestReadySwapChain")
+    LATEST_READY        = NriBit(4), // VK: with "VSYNC" prefer "FIFO_LATEST_READY" (the newest ready image at VBLANK, no tearing) over "FIFO" (requires "features.latestReadySwapChain")
+
+    // VK: "AcquireNextTexture" returns "SUCCESS" only if the presentation engine has already released the texture (seen by the host), it never blocks and doesn't lock the queue.
+    // "acquireSemaphore" is not signaled: "QueueSubmit" must not wait for it. "NOT_READY" means "not yet": call again. Silently ignored in all other APIs
+    HOST_ACQUIRE        = NriBit(5)
 );
 
 NriStruct(WindowsWindow) {  // Expects "WIN32" platform macro
@@ -144,6 +148,7 @@ NriStruct(SwapChainInterface) {
 
     // "acquireSemaphore" must be created with "SWAPCHAIN_SEMAPHORE" initial value (ignored in D3D and WGPU). VK/WGPU: may return "OUT_OF_DATE"
     // VK/WGPU: "NOT_READY" means no texture was acquired and "acquireSemaphore" will not be signaled; skip the frame, process window events and retry without recreating the swap chain
+    // VK with "HOST_ACQUIRE": the same for a texture, which is not released yet (the next call asks for this texture again). If it's never released, the swap chain can be destroyed
     // METAL with "externalDrawableSize": "NOT_READY" means the same, but it stays while the layer has another size than the swap chain: recreate the swap chain with the layer's size.
     // If the sizes agree, there was no drawable, or one whose texture has another size (the layer was resized meanwhile): retry
     Nri(Result)             (NRI_CALL *AcquireNextTexture)      (NriRef(SwapChain) swapChain, NriRef(Fence) acquireSemaphore, NriOut NonNriRef(uint32_t) textureIndex);

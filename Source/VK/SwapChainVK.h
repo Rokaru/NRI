@@ -34,6 +34,7 @@ struct SwapChainVK final : public DisplayDescHelper, DebugNameBase {
 
     Texture* const* GetTextures(uint32_t& textureNum) const;
     Result AcquireNextTexture(FenceVK& acquireSemaphore, uint32_t& textureIndex);
+    Result HostAcquireNextTexture(uint32_t& textureIndex);
     Result WaitForPresent(uint64_t presentId);
     Result Present(FenceVK& releaseSemaphore, uint64_t presentId);
 
@@ -48,10 +49,12 @@ private:
     FenceVK* m_LatencyFence = nullptr;
     VkSwapchainKHR m_Handle = VK_NULL_HANDLE;
     VkSurfaceKHR m_Surface = VK_NULL_HANDLE;
+    VkFence m_AcquireFence = VK_NULL_HANDLE; // only with "HOST_ACQUIRE"
     QueueVK* m_Queue = nullptr;
     void* m_Hwnd = nullptr;
     uint32_t m_TextureIndex = 0;
     SwapChainBits m_Flags = SwapChainBits::NONE;
+    bool m_IsAcquirePending = false; // "m_TextureIndex" is acquired, but not released by the presentation engine yet
 };
 
 } // namespace nri

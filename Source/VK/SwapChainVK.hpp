@@ -27,6 +27,13 @@ SwapChainVK::~SwapChainVK() {
     if (m_Handle)
         vk.DestroySwapchainKHR(m_Device, m_Handle, m_Device.GetVkAllocationCallbacks());
 
+    if (m_AcquireFence) {
+        if (m_IsAcquirePending)
+            m_Device.DestroyAcquireFence(m_AcquireFence);
+        else
+            vk.DestroyFence(m_Device, m_AcquireFence, m_Device.GetVkAllocationCallbacks());
+    }
+
     if (m_Surface)
         vk.DestroySurfaceKHR(m_Device, m_Surface, m_Device.GetVkAllocationCallbacks());
 }
@@ -450,6 +457,13 @@ Result SwapChainVK::Create(const SwapChainDesc& swapChainDesc) {
             return result;
     }
 
+    // Host acquire
+    if (swapChainDesc.flags & SwapChainBits::HOST_ACQUIRE) {
+        VkFenceCreateInfo fenceInfo = {VK_STRUCTURE_TYPE_FENCE_CREATE_INFO};
+        VkResult vkResult = vk.CreateFence(m_Device, &fenceInfo, m_Device.GetVkAllocationCallbacks(), &m_AcquireFence);
+        NRI_RETURN_ON_BAD_VKRESULT(&m_Device, vkResult, "vkCreateFence");
+    }
+
     // Finalize
     m_Hwnd = swapChainDesc.window.windows.hwnd;
     m_Flags = swapChainDesc.flags;
@@ -475,7 +489,47 @@ NRI_INLINE Texture* const* SwapChainVK::GetTextures(uint32_t& textureNum) const 
     return (Texture* const*)m_Textures.data();
 }
 
+NRI_INLINE Result SwapChainVK::HostAcquireNextTexture(uint32_t& textureIndex) {
+    const auto& vk = m_Device.GetDispatchTable();
+
+    if (!m_IsAcquirePending) {
+        VkAcquireNextImageInfoKHR acquireInfo = {VK_STRUCTURE_TYPE_ACQUIRE_NEXT_IMAGE_INFO_KHR};
+        acquireInfo.swapchain = m_Handle;
+        acquireInfo.timeout = 0;
+        acquireInfo.fence = m_AcquireFence;
+        acquireInfo.deviceMask = NODE_MASK;
+
+        VkResult vkResult = vk.AcquireNextImage2KHR(m_Device, &acquireInfo, &m_TextureIndex);
+        if (vkResult == VK_ERROR_OUT_OF_DATE_KHR)
+            return Result::OUT_OF_DATE;
+
+        if (vkResult == VK_TIMEOUT || vkResult == VK_NOT_READY)
+            return Result::NOT_READY;
+
+        NRI_RETURN_ON_BAD_VKRESULT(&m_Device, vkResult, "AcquireNextImage2KHR");
+
+        m_IsAcquirePending = true;
+    }
+
+    VkResult vkResult = vk.GetFenceStatus(m_Device, m_AcquireFence);
+    if (vkResult == VK_NOT_READY)
+        return Result::NOT_READY;
+
+    NRI_RETURN_ON_BAD_VKRESULT(&m_Device, vkResult, "GetFenceStatus");
+
+    vkResult = vk.ResetFences(m_Device, 1, &m_AcquireFence);
+    NRI_RETURN_ON_BAD_VKRESULT(&m_Device, vkResult, "ResetFences");
+
+    m_IsAcquirePending = false;
+    textureIndex = m_TextureIndex;
+
+    return Result::SUCCESS;
+}
+
 NRI_INLINE Result SwapChainVK::AcquireNextTexture(FenceVK& acquireSemaphore, uint32_t& textureIndex) {
+    if (m_AcquireFence)
+        return HostAcquireNextTexture(textureIndex);
+
     ExclusiveScope lock(m_Queue->GetLock());
 
     // Acquire next image (signal)

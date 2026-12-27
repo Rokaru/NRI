@@ -95,6 +95,10 @@ struct DispatchTable {
     VK_FUNC(DestroyQueryPool);                            // - | +
     VK_FUNC(DestroyCommandPool);                          // - | +
     VK_FUNC(DestroySemaphore);                            // - | +
+    VK_FUNC(CreateFence);                                 // + | +
+    VK_FUNC(DestroyFence);                                // - | +
+    VK_FUNC(GetFenceStatus);                              // + | + TODO: may return "VK_ERROR_DEVICE_LOST"
+    VK_FUNC(ResetFences);                                 // + | +
     VK_FUNC(DestroyDescriptorPool);                       // - | +
     VK_FUNC(DestroyPipelineLayout);                       // - | +
     VK_FUNC(DestroyDescriptorSetLayout);                  // - | +
